@@ -24,6 +24,11 @@ export const ACTIVITIES: ActivityDescriptor[] = [
 		id: 'shadowing-radio',
 		label: 'Shadowing radio',
 		description: 'Hands-free listening: every clip, on repeat.'
+	},
+	{
+		id: 'target-practice',
+		label: 'Target practice',
+		description: 'Name one grammar pattern or word and drill it in a short generated session.'
 	}
 ];
 
