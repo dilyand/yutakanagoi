@@ -45,14 +45,28 @@ export const CandidatesResult = z.object({
 
 const modelSentences = z.array(z.string());
 
+/**
+ * A Word card's senses go over the wire as four named slots, not an array: the
+ * structured-output grammar can't cap an array's length, and told "at most 4" the
+ * model still returned 5 for words with long sense lists (取る, 掛ける).
+ */
+const SENSE_SLOTS = ['first', 'second', 'third', 'fourth'] as const;
+
+// The model only cites dictionary senses; ids, glosses and the leftover count are
+// the server's (lookup.ts wordSensesFrom). Numbers come before the example, so the
+// sentence is written knowing which sense it is for.
+const cardSense = () => z.object({ senseNumbers: z.array(z.number()), example: z.string() });
+
 const WordBody = z.object({
 	reading: z.string(),
 	rule: z.string(),
 	modelSentences,
-	// The model only cites dictionary senses; ids, glosses and the leftover count are
-	// the server's (lookup.ts wordSensesFrom). Numbers come before the example, so the
-	// sentence is written knowing which sense it is for.
-	senses: z.array(z.object({ senseNumbers: z.array(z.number()), example: z.string() })),
+	senses: z.object({
+		first: cardSense(),
+		second: cardSense().optional(),
+		third: cardSense().optional(),
+		fourth: cardSense().optional()
+	}),
 	forms: z.array(z.string())
 });
 
@@ -128,12 +142,20 @@ export function cardResultSchemaFor(type: TargetType) {
 	return CARD_RESULT_SCHEMAS[type];
 }
 
+/** A Word's sense slots become the list they stand for, in slot order; other cards pass through. */
+function flattenSenses(card: unknown): Record<string, unknown> {
+	const body = card as Record<string, unknown>;
+	const slots = body.senses as Record<string, unknown> | undefined;
+	if (!slots) return body;
+	return { ...body, senses: SENSE_SLOTS.map((k) => slots[k]).filter((s) => s !== undefined) };
+}
+
 /** Flattens the union back into the shape lookup.ts's checkCardResult takes. */
 export function toModelCardResult(parsed: {
 	result: { card: unknown } | { reason: string; suggestedType: string };
 }): ModelCardResult {
 	const { result } = parsed;
-	if ('card' in result) return { ok: true, card: result.card as Record<string, unknown> };
+	if ('card' in result) return { ok: true, card: flattenSenses(result.card) };
 	return { ok: false, reason: result.reason, suggestedType: result.suggestedType };
 }
 

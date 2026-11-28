@@ -24,7 +24,7 @@ import {
 	toModelCardResult,
 	toRawItems
 } from './schemas';
-import { wordModelBody } from '$lib/target-practice/fixtures/word-dictionary';
+import { wordModelBody, wordWireBody } from '$lib/target-practice/fixtures/word-dictionary';
 import type { WordCard } from '$lib/target-practice/types';
 import { toWire, wirePayload } from './wire-test-support';
 import { spareQuota } from '$lib/target-practice/generation';
@@ -81,7 +81,8 @@ describe('structured-output schemas', () => {
 		const s = stats(CARD_RESULT_SCHEMAS[type]);
 		expect(s.sent.type).toBe('object');
 		expect(s.unions).toBe(1);
-		expect(s.optionals).toBeLessThanOrEqual(1); // kanji okurigana
+		// Word: three of the four sense slots; Kanji: okurigana.
+		expect(s.optionals).toBe({ word: 3, kanji: 1 }[type as string] ?? 0);
 		expect(s.lostConstraints).toEqual([]);
 	});
 
@@ -111,15 +112,27 @@ describe('card schemas vs the Appendix A fixtures', () => {
 	);
 
 	// A Word's wire body differs from its card: it cites dictionary senses.
-	it('parses a Word card body of cited senses unchanged, numbers before the example', () => {
-		const wire = wordModelBody(wordKibishii.card as WordCard);
-		const parsed = CARD_RESULT_SCHEMAS.word.parse({ result: { card: wire } });
-		expect(toModelCardResult(parsed)).toEqual({ ok: true, card: wire });
+	it('turns a Word card’s sense slots into the list of cited senses, numbers before the example', () => {
+		const card = wordKibishii.card as WordCard;
+		const parsed = CARD_RESULT_SCHEMAS.word.parse({ result: { card: wordWireBody(card) } });
+		expect(toModelCardResult(parsed)).toEqual({ ok: true, card: wordModelBody(card) });
 		const sent = JSON.stringify(zodOutputFormat(CARD_RESULT_SCHEMAS.word as never).schema);
 		expect(sent.indexOf('"senseNumbers"')).toBeGreaterThan(-1);
 		expect(sent.indexOf('"senseNumbers"')).toBeLessThan(sent.indexOf('"example"'));
 		expect(sent).not.toContain('"gloss"');
 		expect(sent).not.toContain('"lessCommonSenses"');
+	});
+
+	it('has room for four Word senses and no fifth', () => {
+		const sent = JSON.stringify(zodOutputFormat(CARD_RESULT_SCHEMAS.word as never).schema);
+		expect(sent).toContain('"fourth"');
+		expect(sent).not.toContain('"fifth"');
+		const card = wordKibishii.card as WordCard;
+		const one = { senseNumbers: [1], example: 'x' };
+		const parsed = CARD_RESULT_SCHEMAS.word.parse({
+			result: { card: { ...wordWireBody(card), senses: { first: one, fifth: one } } }
+		});
+		expect(toModelCardResult(parsed)).toMatchObject({ card: { senses: [one] } });
 	});
 
 	it('parses a rejection and flattens it', () => {

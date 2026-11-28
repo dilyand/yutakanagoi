@@ -18,7 +18,7 @@ vi.mock('./dictionary-lookup', () => ({ readCardSenses }));
 import { UsageCapError } from './claude-call';
 import { lookupCandidates, lookupCard } from './lookup';
 import { wordKibishii, contrastKimeruKimaru } from '$lib/target-practice/fixtures';
-import { dictionarySensesFor, wordModelBody } from '$lib/target-practice/fixtures/word-dictionary';
+import { dictionarySensesFor, wordWireBody } from '$lib/target-practice/fixtures/word-dictionary';
 import type { Card, WordCard } from '$lib/target-practice/types';
 
 const supabase = {} as SupabaseClient;
@@ -140,7 +140,7 @@ describe('lookupCard', () => {
 	beforeEach(() => readCardSenses.mockResolvedValue(listed));
 
 	it('returns the validated card, with a larger timeout and the type-specific schema', async () => {
-		const parse = modelReturns({ result: { card: wordModelBody(card) } });
+		const parse = modelReturns({ result: { card: wordWireBody(card) } });
 		const result = await lookupCard(supabase, 7, confirmed);
 
 		expect(result).toEqual({ status: 'ok', card });
@@ -180,7 +180,10 @@ describe('lookupCard', () => {
 	it('logs the problems of a malformed card and raises a 502', async () => {
 		modelReturns({
 			result: {
-				card: { ...wordModelBody(card), senses: [{ senseNumbers: [9], example: '厳しい。' }] }
+				card: {
+					...wordWireBody(card),
+					senses: { first: { senseNumbers: [9], example: '厳しい。' } }
+				}
 			}
 		});
 		await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) => isHttpError(e, 502));

@@ -96,8 +96,10 @@ const CARD_FIELDS: Record<TargetType, string> = {
 	word:
 		'WORD card. "reading": the whole word in kana. The message lists the senses of the word from ' +
 		'the JMdict dictionary, numbered, with JMdict part-of-speech and usage codes in brackets; ' +
-		'that list is the only source of what the word means. "senses": 1 to 4 entries covering the ' +
-		'main senses, most common first. You do not write their meanings. Each entry has ' +
+		'that list is the only source of what the word means. "senses": the main senses, most common ' +
+		'first, in "first", then "second", "third" and "fourth" as far as the word needs them; from a ' +
+		'long list, take the most useful and leave the others out. You do not write their meanings. ' +
+		'Each entry has ' +
 		'"senseNumbers", the numbers of the listed senses it covers — usually one; group numbers only ' +
 		'when a learner would treat them as one meaning — and a Japanese "example" sentence. Use only ' +
 		'numbers on the list, and never use a number twice, within an entry or across entries. Leave ' +

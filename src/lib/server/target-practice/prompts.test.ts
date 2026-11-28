@@ -76,6 +76,7 @@ describe('Word card senses', () => {
 	it('asks for cited sense numbers and a sense-specific example, not glosses', () => {
 		expect(system).toContain('"senseNumbers"');
 		expect(system).toContain('never use a number twice');
+		expect(system).toContain('"first", then "second", "third" and "fourth"');
 		expect(system).toContain('cannot be read in any other listed sense');
 		expect(system).not.toContain('"lessCommonSenses"');
 	});
