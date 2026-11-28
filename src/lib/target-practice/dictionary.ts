@@ -37,6 +37,8 @@ export interface DictSense {
 	glosses: string[];
 	/** Omitted when the sense applies to every kanji form. */
 	appliesToKanji?: string[];
+	/** Omitted when the sense applies to every reading. */
+	appliesToKana?: string[];
 }
 
 /** What the lookup reads back; the row minus its bookkeeping columns. */
@@ -62,6 +64,7 @@ export interface JmdictWord {
 	sense: {
 		partOfSpeech: string[];
 		appliesToKanji: string[];
+		appliesToKana: string[];
 		misc: string[];
 		gloss: { text: string }[];
 	}[];
@@ -75,7 +78,8 @@ export function foldKey(text: string): string {
 	return text.normalize('NFKC');
 }
 
-function everyKanji(applies: string[] | undefined): boolean {
+/** Whether an `appliesToKanji` / `appliesToKana` list restricts nothing. */
+function appliesToAll(applies: string[] | undefined): boolean {
 	return !applies || applies.length === 0 || applies.includes('*');
 }
 
@@ -90,13 +94,14 @@ export function toDictionaryRow(word: JmdictWord, dictVersion: string): Dictiona
 		text: k.text,
 		common: k.common,
 		tags: k.tags,
-		...(everyKanji(k.appliesToKanji) ? {} : { appliesToKanji: k.appliesToKanji })
+		...(appliesToAll(k.appliesToKanji) ? {} : { appliesToKanji: k.appliesToKanji })
 	}));
 	const senses: DictSense[] = word.sense.map((s) => ({
 		pos: s.partOfSpeech,
 		misc: s.misc,
 		glosses: s.gloss.map((g) => g.text),
-		...(everyKanji(s.appliesToKanji) ? {} : { appliesToKanji: s.appliesToKanji })
+		...(appliesToAll(s.appliesToKanji) ? {} : { appliesToKanji: s.appliesToKanji }),
+		...(appliesToAll(s.appliesToKana) ? {} : { appliesToKana: s.appliesToKana })
 	}));
 	return {
 		id: Number(word.id),
@@ -134,7 +139,7 @@ function matchEntry(entry: DictionaryEntry, key: string): Match | null {
 }
 
 function kanaFitsKanji(kana: DictForm, kanjiText: string): boolean {
-	return everyKanji(kana.appliesToKanji) || kana.appliesToKanji!.includes(kanjiText);
+	return appliesToAll(kana.appliesToKanji) || kana.appliesToKanji!.includes(kanjiText);
 }
 
 /**
@@ -170,7 +175,7 @@ function pickTarget(match: Match): { target: string; reading: string } | null {
 function sensesFor(match: Match): DictSense[] {
 	if (match.kind !== 'kanji') return match.entry.senses;
 	return match.entry.senses.filter(
-		(s) => everyKanji(s.appliesToKanji) || s.appliesToKanji!.includes(match.form.text)
+		(s) => appliesToAll(s.appliesToKanji) || s.appliesToKanji!.includes(match.form.text)
 	);
 }
 

@@ -220,7 +220,8 @@ grammar|contrast` (CHECK). `target_key` is the canonical resolved
   FK to `users`, RLS enabled with no policies (service-role only), purely
   additive. PK `id` is JMdict's `ent_seq`; `kanji`, `kana`, `senses` are
   jsonb (`{text, common, tags, appliesToKanji?}` / `{pos, misc, glosses,
-appliesToKanji?}`); `lookup_keys` is the NFKC-folded text of every form
+appliesToKanji?, appliesToKana?}`; an omitted `appliesTo*` list restricts
+  nothing); `lookup_keys` is the NFKC-folded text of every form
   (JMdict stores `Ｔシャツ` fullwidth, input is folded to `Tシャツ`) with a GIN
   index, queried as `lookup_keys @> array[$1]`; `dict_version` is the
   JMdict `dictDate` of the release that **last changed** the row, so one

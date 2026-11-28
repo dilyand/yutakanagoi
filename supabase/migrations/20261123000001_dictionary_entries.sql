@@ -15,7 +15,7 @@ create table dictionary_entries (
   common       boolean not null,     -- any form carries JMdict's common-priority flag
   kanji        jsonb not null,       -- [{text, common, tags}]
   kana         jsonb not null,       -- [{text, common, tags, appliesToKanji?}]
-  senses       jsonb not null,       -- [{pos, misc, glosses, appliesToKanji?}]
+  senses       jsonb not null,       -- [{pos, misc, glosses, appliesToKanji?, appliesToKana?}]
   lookup_keys  text[] not null,      -- NFKC-folded text of every kanji and kana form
   dict_version text not null         -- dictDate of the release that last changed the row
 );

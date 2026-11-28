@@ -117,12 +117,14 @@ describe('toDictionaryRow', () => {
 			{
 				partOfSpeech: ['v1', 'vt'],
 				appliesToKanji: ['*'],
+				appliesToKana: ['*'],
 				misc: [],
 				gloss: [{ text: 'to eat' }]
 			},
 			{
 				partOfSpeech: ['v1', 'vt'],
 				appliesToKanji: ['食べる'],
+				appliesToKana: ['たべる'],
 				misc: [],
 				gloss: [{ text: 'to live on' }, { text: 'to subsist on' }]
 			}
@@ -142,6 +144,8 @@ describe('toDictionaryRow', () => {
 		const row = toDictionaryRow(word, 'v');
 		expect(row.kana[0]).not.toHaveProperty('appliesToKanji');
 		expect(row.kana[1].appliesToKanji).toEqual(['食べる']);
+		expect(row.senses[0]).not.toHaveProperty('appliesToKana');
+		expect(row.senses[1].appliesToKana).toEqual(['たべる']);
 	});
 
 	it('keys the entry on every folded form, once each', () => {
