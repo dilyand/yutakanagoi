@@ -20,6 +20,7 @@ export function lookupCard(body: {
 	target: string;
 	reading?: string;
 	gloss?: string;
+	entryId?: number;
 }): Promise<CardResponse> {
 	return apiPost('/api/target/lookup/card', body);
 }

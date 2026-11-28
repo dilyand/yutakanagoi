@@ -12,10 +12,14 @@ vi.mock('./claude-call', async (importOriginal) => ({
 	callClaude: callClaudeMock
 }));
 
+const readCardSenses = vi.hoisted(() => vi.fn());
+vi.mock('./dictionary-lookup', () => ({ readCardSenses }));
+
 import { UsageCapError } from './claude-call';
 import { lookupCandidates, lookupCard } from './lookup';
 import { wordKibishii, contrastKimeruKimaru } from '$lib/target-practice/fixtures';
-import type { Card } from '$lib/target-practice/types';
+import { dictionarySensesFor, wordModelBody } from '$lib/target-practice/fixtures/word-dictionary';
+import type { Card, WordCard } from '$lib/target-practice/types';
 
 const supabase = {} as SupabaseClient;
 
@@ -124,13 +128,26 @@ describe('lookupCandidates', () => {
 });
 
 describe('lookupCard', () => {
-	const confirmed = { type: 'word' as const, target: wordKibishii.card.target };
+	const card = wordKibishii.card as WordCard;
+	const confirmed = {
+		type: 'word' as const,
+		target: card.target,
+		reading: card.reading,
+		entryId: 1262530
+	};
+	const listed = dictionarySensesFor(card);
+
+	beforeEach(() => readCardSenses.mockResolvedValue(listed));
 
 	it('returns the validated card, with a larger timeout and the type-specific schema', async () => {
-		const parse = modelReturns({ result: { card: body(wordKibishii.card) } });
+		const parse = modelReturns({ result: { card: wordModelBody(card) } });
 		const result = await lookupCard(supabase, 7, confirmed);
 
-		expect(result).toEqual({ status: 'ok', card: wordKibishii.card });
+		expect(result).toEqual({ status: 'ok', card });
+		expect(readCardSenses).toHaveBeenCalledWith(supabase, 1262530, '厳しい', 'きびしい');
+		expect(parse.mock.calls[0][0].messages[0].content).toContain(
+			`1. [adj-i] ${card.senses[0].gloss}`
+		);
 		expect(callClaudeMock).toHaveBeenCalledWith(
 			expect.objectContaining({ kind: 'lookup', timeoutMs: 25_000 })
 		);
@@ -139,7 +156,7 @@ describe('lookupCard', () => {
 
 	it('returns a rejection with the suggested type', async () => {
 		modelReturns({ result: { reason: 'That is a set phrase.', suggestedType: 'set_phrase' } });
-		expect(await lookupCard(supabase, 7, { type: 'word', target: 'お疲れ様です' })).toEqual({
+		expect(await lookupCard(supabase, 7, { ...confirmed, target: 'お疲れ様です' })).toEqual({
 			status: 'rejected',
 			reason: 'That is a set phrase.',
 			suggestedType: 'set_phrase'
@@ -161,15 +178,38 @@ describe('lookupCard', () => {
 	});
 
 	it('logs the problems of a malformed card and raises a 502', async () => {
-		modelReturns({ result: { card: { ...body(wordKibishii.card), senses: [] } } });
+		modelReturns({
+			result: {
+				card: { ...wordModelBody(card), senses: [{ senseNumbers: [9], example: '厳しい。' }] }
+			}
+		});
 		await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) => isHttpError(e, 502));
 		expect(logError).toHaveBeenCalledWith(
 			'target-practice/lookup/card',
 			expect.any(Error),
 			expect.objectContaining({
-				problems: expect.arrayContaining([expect.stringMatching(/senses/)])
+				problems: ['sense 1 cites 9, not on the list of 3']
 			})
 		);
+		// No retry: one bad card is one call.
+		expect(callClaudeMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('refuses a Word that does not match the dictionary, before any model call', async () => {
+		readCardSenses.mockResolvedValue(null);
+		await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) => isHttpError(e, 400));
+		expect(callClaudeMock).not.toHaveBeenCalled();
+		expect(logError).toHaveBeenCalledWith(
+			'target-practice/lookup/card',
+			expect.any(Error),
+			expect.objectContaining({ entryId: 1262530 })
+		);
+	});
+
+	it('does not read the dictionary for other types', async () => {
+		modelReturns({ result: { reason: 'No.', suggestedType: 'none' } });
+		await lookupCard(supabase, 7, { type: 'grammar', target: '〜かどうか' });
+		expect(readCardSenses).not.toHaveBeenCalled();
 	});
 
 	it('turns a usage cap into a limit outcome', async () => {

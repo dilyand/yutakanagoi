@@ -1,6 +1,7 @@
 import { NO_ROMAJI_NOTE, UNTRUSTED_INPUT_NOTE, tagUntrusted } from '$lib/server/claude-shared';
 import { MAX_CANDIDATES } from '$lib/target-practice/lookup';
 import type { ConfirmedTarget } from '$lib/target-practice/lookup';
+import type { DictSense } from '$lib/target-practice/dictionary';
 import type { TargetType } from '$lib/target-practice/types';
 
 /**
@@ -8,7 +9,8 @@ import type { TargetType } from '$lib/target-practice/types';
  * Prompt text lives here, apart from the call plumbing in lookup.ts, so the
  * generation prompts in a later slice can share LEARNER_LEVEL and be tuned in
  * the same place. Learner-supplied and client-round-tripped text (the input,
- * and a candidate's reading/gloss) always goes in <untrusted> tags.
+ * and a candidate's reading/gloss) always goes in <untrusted> tags; a Word's
+ * dictionary senses are read by the server and go in as they are.
  */
 
 /**
@@ -92,13 +94,20 @@ const CARD_DECLINE: Record<TargetType, string> = {
 
 const CARD_FIELDS: Record<TargetType, string> = {
 	word:
-		'WORD card. "reading": the whole word in kana. "senses": the 1 to 4 main senses, most common ' +
-		'first, ids 1, 2, 3…, each with a short English "gloss" and a Japanese "example" sentence; ' +
-		'a word with one sense gets one entry. "lessCommonSenses": how many further senses you left ' +
-		'out (0 if none). "forms": 2 to 5 common inflected or derived forms, each written as the form, ' +
+		'WORD card. "reading": the whole word in kana. The message lists the senses of the word from ' +
+		'the JMdict dictionary, numbered, with JMdict part-of-speech and usage codes in brackets; ' +
+		'that list is the only source of what the word means. "senses": 1 to 4 entries covering the ' +
+		'main senses, most common first. You do not write their meanings. Each entry has ' +
+		'"senseNumbers", the numbers of the listed senses it covers — usually one; group numbers only ' +
+		'when a learner would treat them as one meaning — and a Japanese "example" sentence. Use only ' +
+		'numbers on the list, and never use a number twice, within an entry or across entries. Leave ' +
+		'out rare, technical or narrow senses instead of grouping them in to cover more. Write each ' +
+		'example for that specific sense (the first number, if you group several), so that the word ' +
+		'in that sentence cannot be read in any other listed sense. ' +
+		'"forms": 2 to 5 common inflected or derived forms, each written as the form, ' +
 		'then " — ", then a short English gloss that says what the form means or when it is used ' +
 		'(厳しくない — not strict; 厳しかった — was strict / was harsh; 厳しく — strictly, harshly (adverb)). ' +
-		'"modelSentences": 2 or 3, spread across the senses.',
+		'"modelSentences": 2 or 3, spread across the senses on the card.',
 	kanji:
 		'KANJI card. "meaning": the core meaning in a few English words. "readings": the common ' +
 		'readings, kana only, each with "kana" (the kun reading is the stem only — と, not と(く)), ' +
@@ -134,7 +143,18 @@ const CARD_FIELDS: Record<TargetType, string> = {
 		'so there is nothing sensible to tell apart.'
 };
 
-export function cardPrompt(confirmed: ConfirmedTarget): { system: string; user: string } {
+/** One numbered line per sense; the numbers are what the model cites. */
+function senseList(senses: DictSense[]): string[] {
+	return senses.map(
+		(s, i) => `${i + 1}. [${[...s.pos, ...s.misc].join(', ')}] ${s.glosses.join('; ')}`
+	);
+}
+
+/** `senses`: a Word's dictionary senses (see `cardSensesFor`); no other type has any. */
+export function cardPrompt(
+	confirmed: ConfirmedTarget,
+	senses: DictSense[] = []
+): { system: string; user: string } {
 	const { type } = confirmed;
 	const lines = [`Type: ${type} — ${TYPE_LABEL[type]}`];
 	if (confirmed.sides) {
@@ -147,6 +167,7 @@ export function cardPrompt(confirmed: ConfirmedTarget): { system: string; user: 
 	}
 	if (confirmed.reading) lines.push(`Reading: ${tagUntrusted(confirmed.reading)}`);
 	if (confirmed.gloss) lines.push(`Meaning: ${tagUntrusted(confirmed.gloss)}`);
+	if (senses.length > 0) lines.push('Dictionary senses:', ...senseList(senses));
 
 	return {
 		system: `${CARD_COMMON} ${CARD_DECLINE[type]} ${CARD_FIELDS[type]} ${NO_ROMAJI_NOTE} ${UNTRUSTED_INPUT_NOTE}`,

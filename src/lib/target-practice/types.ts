@@ -47,7 +47,10 @@ export interface WordCard {
 	modelSentences: string[];
 	senses: WordSense[];
 	forms: string[];
-	/** Senses beyond the (max 4) covered ones; shown as "N less common senses not covered". */
+	/**
+	 * Dictionary senses the (max 4) covered ones leave out. Only whether it is above zero
+	 * is shown; cards stored before the senses came from the dictionary hold a model guess.
+	 */
 	lessCommonSenses: number;
 }
 

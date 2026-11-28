@@ -49,9 +49,11 @@ const WordBody = z.object({
 	reading: z.string(),
 	rule: z.string(),
 	modelSentences,
-	senses: z.array(z.object({ id: z.number(), gloss: z.string(), example: z.string() })),
-	forms: z.array(z.string()),
-	lessCommonSenses: z.number()
+	// The model only cites dictionary senses; ids, glosses and the leftover count are
+	// the server's (lookup.ts wordSensesFrom). Numbers come before the example, so the
+	// sentence is written knowing which sense it is for.
+	senses: z.array(z.object({ senseNumbers: z.array(z.number()), example: z.string() })),
+	forms: z.array(z.string())
 });
 
 const KanjiBody = z.object({

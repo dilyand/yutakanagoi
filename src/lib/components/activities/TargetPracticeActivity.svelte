@@ -124,8 +124,7 @@
 						: "Couldn't find a match for that — try rephrasing.";
 			} else if (res.candidates.length === 1 && res.candidates[0].target === check.value) {
 				// Nothing to choose between: the candidate IS what was typed (§2).
-				const only = res.candidates[0];
-				await buildCard({ type, target: only.target, reading: only.reading, gloss: only.gloss });
+				await buildCard({ type, ...res.candidates[0] });
 			} else {
 				candidates = res.candidates;
 				screen = 'candidates';
@@ -134,9 +133,7 @@
 	}
 
 	function pickCandidate(c: Candidate) {
-		return withBusy(() =>
-			buildCard({ type, target: c.target, reading: c.reading, gloss: c.gloss })
-		);
+		return withBusy(() => buildCard({ type, ...c }));
 	}
 
 	async function buildCard(body: {
@@ -144,6 +141,7 @@
 		target: string;
 		reading?: string;
 		gloss?: string;
+		entryId?: number;
 	}) {
 		const res = await lookupCard(body);
 		if (res.status === 'limit') {

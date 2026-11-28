@@ -24,6 +24,8 @@ import {
 	toModelCardResult,
 	toRawItems
 } from './schemas';
+import { wordModelBody } from '$lib/target-practice/fixtures/word-dictionary';
+import type { WordCard } from '$lib/target-practice/types';
 import { toWire, wirePayload } from './wire-test-support';
 import { spareQuota } from '$lib/target-practice/generation';
 
@@ -100,13 +102,25 @@ function body(card: Card): Record<string, unknown> {
 describe('card schemas vs the Appendix A fixtures', () => {
 	// z.object strips unknown keys, so a field missing from the schema shows up
 	// as a difference after the round trip.
-	it.each([grammarKakadouka, contrastKimeruKimaru, wordKibishii, kanjiKai, setPhraseOtsukaresama])(
+	it.each([grammarKakadouka, contrastKimeruKimaru, kanjiKai, setPhraseOtsukaresama])(
 		'parse the $name card body unchanged',
 		({ card }) => {
 			const parsed = CARD_RESULT_SCHEMAS[card.type].parse({ result: { card: body(card) } });
 			expect(toModelCardResult(parsed)).toEqual({ ok: true, card: body(card) });
 		}
 	);
+
+	// A Word's wire body differs from its card: it cites dictionary senses.
+	it('parses a Word card body of cited senses unchanged, numbers before the example', () => {
+		const wire = wordModelBody(wordKibishii.card as WordCard);
+		const parsed = CARD_RESULT_SCHEMAS.word.parse({ result: { card: wire } });
+		expect(toModelCardResult(parsed)).toEqual({ ok: true, card: wire });
+		const sent = JSON.stringify(zodOutputFormat(CARD_RESULT_SCHEMAS.word as never).schema);
+		expect(sent.indexOf('"senseNumbers"')).toBeGreaterThan(-1);
+		expect(sent.indexOf('"senseNumbers"')).toBeLessThan(sent.indexOf('"example"'));
+		expect(sent).not.toContain('"gloss"');
+		expect(sent).not.toContain('"lessCommonSenses"');
+	});
 
 	it('parses a rejection and flattens it', () => {
 		const parsed = CARD_RESULT_SCHEMAS.word.parse({

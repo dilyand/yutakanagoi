@@ -17,7 +17,7 @@ import { UserNotFoundError } from '$lib/server/conjugation-auth';
 function makeEvent({
 	userId = 1,
 	ip = '203.0.113.1',
-	body = { type: 'word', target: '厳しい' }
+	body = { type: 'word', target: '厳しい', reading: 'きびしい', entryId: 1262530 }
 }: { userId?: number | null; ip?: string; body?: unknown } = {}) {
 	return {
 		request: { json: async () => body },
@@ -70,6 +70,14 @@ describe('POST /api/target/lookup/card', () => {
 		).toBe(400);
 	});
 
+	it('rejects a Word without a dictionary entry id, or with a malformed one, with 400', async () => {
+		for (const entryId of [undefined, 0, 1.5, '1262530']) {
+			const body = { type: 'word', target: '厳しい', reading: 'きびしい', entryId };
+			expect(await status(POST(makeEvent({ body })))).toBe(400);
+		}
+		expect(mocks.lookupCard).not.toHaveBeenCalled();
+	});
+
 	it('rejects with 403 when the user does not exist', async () => {
 		mocks.verifyUserExists.mockRejectedValueOnce(new UserNotFoundError());
 		expect(await status(POST(makeEvent()))).toBe(403);
@@ -82,7 +90,13 @@ describe('POST /api/target/lookup/card', () => {
 		const response = await POST(
 			makeEvent({
 				userId: 7,
-				body: { type: 'word', target: '人気', reading: 'ひとけ', gloss: 'signs of people' }
+				body: {
+					type: 'word',
+					target: '人気',
+					reading: 'ひとけ',
+					gloss: 'signs of people',
+					entryId: 1367020
+				}
 			})
 		);
 
@@ -91,7 +105,7 @@ describe('POST /api/target/lookup/card', () => {
 			type: 'word',
 			target: '人気',
 			reading: 'ひとけ',
-			gloss: 'signs of people'
+			entryId: 1367020
 		});
 	});
 

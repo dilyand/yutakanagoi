@@ -216,7 +216,8 @@ grammar|contrast` (CHECK). `target_key` is the canonical resolved
 
 - `dictionary_entries` — a slimmed copy of JMdict for target practice's Word
   lookup (`20261123000001_dictionary_entries.sql`), replacing the Word
-  candidate model call. **Reference data, not user data**: no `user_id`, no
+  candidate model call; the Word card's senses are also read from it, by entry
+  id. **Reference data, not user data**: no `user_id`, no
   FK to `users`, RLS enabled with no policies (service-role only), purely
   additive. PK `id` is JMdict's `ent_seq`; `kanji`, `kana`, `senses` are
   jsonb (`{text, common, tags, appliesToKanji?}` / `{pos, misc, glosses,

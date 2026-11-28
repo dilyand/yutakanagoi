@@ -11,8 +11,10 @@ import type {
 	ConfirmedTarget
 } from '$lib/target-practice/lookup';
 import type { CardCheck } from '$lib/target-practice/validate-card';
+import type { DictSense } from '$lib/target-practice/dictionary';
 import type { TargetType } from '$lib/target-practice/types';
 import { UsageCapError, callClaude } from './claude-call';
+import { readCardSenses } from './dictionary-lookup';
 import { limitOutcome } from './limit-outcome';
 import { cardPrompt, candidatePrompt } from './prompts';
 import { CandidatesResult, cardResultSchemaFor, toModelCardResult } from './schemas';
@@ -83,12 +85,33 @@ export async function lookupCandidates(
 	}
 }
 
+/**
+ * The dictionary senses a Word card is written from. A mismatch is refused before
+ * the model is called (so it spends no lookup); it is logged because the picker
+ * should only ever offer pairs that pass.
+ */
+async function wordSenses(
+	supabase: SupabaseClient,
+	{ entryId, target, reading }: ConfirmedTarget
+): Promise<DictSense[]> {
+	const senses =
+		entryId && reading ? await readCardSenses(supabase, entryId, target, reading) : null;
+	if (senses) return senses;
+	await logError('target-practice/lookup/card', new Error('no matching dictionary entry'), {
+		entryId,
+		target,
+		reading
+	});
+	error(400, "That doesn't match the dictionary — look the word up again.");
+}
+
 export async function lookupCard(
 	supabase: SupabaseClient,
 	userId: number,
 	confirmed: ConfirmedTarget
 ): Promise<CardResponse> {
-	const { system, user } = cardPrompt(confirmed);
+	const senses = confirmed.type === 'word' ? await wordSenses(supabase, confirmed) : undefined;
+	const { system, user } = cardPrompt(confirmed, senses);
 	const schema = cardResultSchemaFor(confirmed.type);
 
 	let checked: CardCheck;
@@ -109,7 +132,7 @@ export async function lookupCard(
 				})
 		});
 		const parsed = schema.parse(response.parsed_output);
-		checked = checkCardResult(toModelCardResult(parsed), confirmed);
+		checked = checkCardResult(toModelCardResult(parsed), confirmed, senses);
 	} catch (e) {
 		if (e instanceof UsageCapError) return limitOutcome(e);
 		return failLookup('card', e, { type: confirmed.type });

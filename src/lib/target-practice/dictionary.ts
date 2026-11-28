@@ -180,11 +180,11 @@ function sensesFor(match: Match): DictSense[] {
 }
 
 /**
- * One line to tell homographs apart: the first few glosses of the FIRST sense
- * only (厳しい → "severe; strict; rigid"). The gloss also grounds the card call,
- * which treats a supplied meaning as "which word is meant", so later and
- * weaker senses (締め切り's "cofferdam") are kept out of it; the card chooses
- * the senses. Whole trailing parts are dropped to stay under the length limit.
+ * The first few glosses of the first sense that has any (厳しい → "severe;
+ * strict; rigid"): the picker's one line to tell homographs apart (later and
+ * weaker senses, like 締め切り's "cofferdam", would only blur it), and a card
+ * sense that cites one dictionary sense. Whole trailing parts are dropped to
+ * stay under the length limit.
  */
 export function glossFor(senses: DictSense[]): string {
 	const first = senses.find((s) => s.glosses.length > 0);
@@ -195,6 +195,51 @@ export function glossFor(senses: DictSense[]): string {
 	}
 	while (parts.length > 1 && parts.join('; ').length > MAX_GLOSS_LENGTH) parts.pop();
 	return parts.join('; ').slice(0, MAX_GLOSS_LENGTH);
+}
+
+/** A card sense that groups several dictionary senses: the first gloss of each. */
+export function cardGlossFor(cited: DictSense[]): string {
+	if (cited.length === 1) return glossFor(cited);
+	return [...new Set(cited.map((s) => s.glosses[0].trim()))].join('; ');
+}
+
+// --- The senses behind a card -------------------------------------------
+
+/** JMdict `misc` tags of senses a card leaves out: archaic and obsolete. */
+const OLD_SENSE_TAGS = ['arch', 'obs'];
+
+/**
+ * The senses a Word card is written from: those of `entry` that apply to this
+ * spelling AND this reading, without archaic or obsolete ones (all applicable
+ * ones if that would leave none), in JMdict's order.
+ *
+ * The pair comes back from the client, so it is checked here: null when the
+ * entry does not have that spelling with that reading, or no sense applies. A
+ * kana spelling is its own reading; a sense restricted to certain kanji still
+ * counts for it when one of those takes the reading.
+ */
+export function cardSensesFor(
+	entry: DictionaryEntry,
+	target: string,
+	reading: string
+): DictSense[] | null {
+	const targetKey = foldKey(target);
+	const readingKey = foldKey(reading);
+	const kana = entry.kana.find((f) => foldKey(f.text) === readingKey);
+	if (!kana) return null;
+	const kanji = entry.kanji.find((f) => foldKey(f.text) === targetKey);
+	if (kanji ? !kanaFitsKanji(kana, kanji.text) : targetKey !== readingKey) return null;
+
+	const spellings = kanji ? [kanji] : entry.kanji.filter((k) => kanaFitsKanji(kana, k.text));
+	const applicable = entry.senses.filter(
+		(s) =>
+			s.glosses.length > 0 &&
+			(appliesToAll(s.appliesToKana) || s.appliesToKana!.some((k) => foldKey(k) === readingKey)) &&
+			(appliesToAll(s.appliesToKanji) || spellings.some((k) => s.appliesToKanji!.includes(k.text)))
+	);
+	const current = applicable.filter((s) => !hasAny(s.misc, OLD_SENSE_TAGS));
+	const listed = current.length > 0 ? current : applicable;
+	return listed.length > 0 ? listed : null;
 }
 
 /**
@@ -223,7 +268,12 @@ export function buildCandidates(typed: string, entries: DictionaryEntry[]): Cand
 		if (!picked || !isKana(picked.reading, { allowPatternMarks: true })) continue;
 		const gloss = glossFor(sensesFor(match));
 		if (gloss === '') continue;
-		candidates.push({ target: picked.target, reading: picked.reading, gloss });
+		candidates.push({
+			target: picked.target,
+			reading: picked.reading,
+			gloss,
+			entryId: match.entry.id
+		});
 	}
 	return candidates;
 }

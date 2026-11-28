@@ -35,9 +35,7 @@
 			{/each}
 		</ol>
 		{#if card.lessCommonSenses > 0}
-			<p class="subtitle">
-				{card.lessCommonSenses} less common {card.lessCommonSenses === 1 ? 'sense' : 'senses'} not covered.
-			</p>
+			<p class="subtitle">Some less common senses are not covered.</p>
 		{/if}
 		{#if card.forms.length > 0}
 			<p class="subtitle">Common forms</p>

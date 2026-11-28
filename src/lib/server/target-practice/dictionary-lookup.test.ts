@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const logError = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock('$lib/server/logger', () => ({ logError }));
 
-import { lookupWordInDictionary } from './dictionary-lookup';
+import { lookupWordInDictionary, readCardSenses } from './dictionary-lookup';
 
 const TABERU = {
 	id: 1358280,
@@ -39,7 +39,7 @@ describe('lookupWordInDictionary', () => {
 
 		expect(result).toEqual({
 			status: 'ok',
-			candidates: [{ target: '食べる', reading: 'たべる', gloss: 'to eat' }]
+			candidates: [{ target: '食べる', reading: 'たべる', gloss: 'to eat', entryId: 1358280 }]
 		});
 		expect(from).toHaveBeenCalledWith('dictionary_entries');
 		expect(calls.contains).toHaveBeenCalledWith('lookup_keys', ['たべる']);
@@ -74,5 +74,40 @@ describe('lookupWordInDictionary', () => {
 		const dbError = Object.assign(new Error('db down'), { code: '57P01' });
 		const { supabase } = clientReturning({ data: null, error: dbError });
 		await expect(lookupWordInDictionary(supabase, '食べる')).rejects.toBe(dbError);
+	});
+});
+
+/** A fake client whose read-by-id resolves to `result`, recording what was asked. */
+function clientReading(result: { data: unknown; error: unknown }) {
+	const eq = vi.fn();
+	const query = {
+		select: vi.fn(() => query),
+		eq: vi.fn((...args: unknown[]) => (eq(...args), query)),
+		maybeSingle: vi.fn(() => Promise.resolve(result))
+	};
+	return { supabase: { from: vi.fn(() => query) } as unknown as SupabaseClient, eq };
+}
+
+describe('readCardSenses', () => {
+	it('reads the entry by id and returns its senses for that spelling and reading', async () => {
+		const { supabase, eq } = clientReading({ data: TABERU, error: null });
+		expect(await readCardSenses(supabase, 1358280, '食べる', 'たべる')).toEqual(TABERU.senses);
+		expect(eq).toHaveBeenCalledWith('id', 1358280);
+	});
+
+	it('returns null for a missing entry', async () => {
+		const { supabase } = clientReading({ data: null, error: null });
+		expect(await readCardSenses(supabase, 1, '食べる', 'たべる')).toBeNull();
+	});
+
+	it('returns null when the entry does not have that spelling and reading', async () => {
+		const { supabase } = clientReading({ data: TABERU, error: null });
+		expect(await readCardSenses(supabase, 1358280, '飲む', 'のむ')).toBeNull();
+	});
+
+	it('lets a database failure propagate', async () => {
+		const dbError = Object.assign(new Error('db down'), { code: '57P01' });
+		const { supabase } = clientReading({ data: null, error: dbError });
+		await expect(readCardSenses(supabase, 1, '食べる', 'たべる')).rejects.toBe(dbError);
 	});
 });

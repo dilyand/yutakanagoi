@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildCandidates, foldKey, glossFor, toDictionaryRow } from './dictionary';
+import {
+	buildCandidates,
+	cardGlossFor,
+	cardSensesFor,
+	foldKey,
+	glossFor,
+	toDictionaryRow
+} from './dictionary';
 import type { DictForm, DictSense, DictionaryEntry, JmdictWord } from './dictionary';
 import { validateCandidates } from './lookup';
 
@@ -200,13 +207,14 @@ describe('buildCandidates', () => {
 		expect(result[0]).toEqual({
 			target: '人気',
 			reading: 'にんき',
-			gloss: 'popularity; public favor'
+			gloss: 'popularity; public favor',
+			entryId: NINKI.id
 		});
 	});
 
 	it('shows kana input as the usual kanji spelling', () => {
 		expect(buildCandidates('たべる', [TABERU])).toEqual([
-			{ target: '食べる', reading: 'たべる', gloss: 'to eat' }
+			{ target: '食べる', reading: 'たべる', gloss: 'to eat', entryId: TABERU.id }
 		]);
 	});
 
@@ -235,14 +243,17 @@ describe('buildCandidates', () => {
 			{
 				target: '端',
 				reading: 'はし',
-				gloss: 'end (e.g. of street); tip'
+				gloss: 'end (e.g. of street); tip',
+				entryId: HASHI_END.id
 			}
 		]);
 	});
 
 	it('matches ASCII input against the fullwidth form JMdict stores', () => {
 		const result = buildCandidates('Tシャツ', [T_SHIRT]);
-		expect(result).toEqual([{ target: 'Tシャツ', reading: 'ティーシャツ', gloss: 'T-shirt' }]);
+		expect(result).toEqual([
+			{ target: 'Tシャツ', reading: 'ティーシャツ', gloss: 'T-shirt', entryId: T_SHIRT.id }
+		]);
 	});
 
 	it('leaves out senses restricted to other kanji forms', () => {
@@ -295,5 +306,117 @@ describe('buildCandidates', () => {
 		);
 		expect(dropped).toEqual([]);
 		expect(valid.map((c) => c.target)).toEqual(['橋', '箸', '端', '嘴']);
+	});
+});
+
+describe('cardGlossFor', () => {
+	it('gives a single sense up to three of its glosses', () => {
+		expect(cardGlossFor([sense(['severe', 'strict', 'rigid', 'stern'])])).toBe(
+			'severe; strict; rigid'
+		);
+	});
+
+	it('gives a group the first gloss of each, once', () => {
+		expect(
+			cardGlossFor([sense(['deadline', 'cut-off']), sense(['closing']), sense(['deadline'])])
+		).toBe('deadline; closing');
+	});
+});
+
+describe('cardSensesFor', () => {
+	const glosses = (senses: DictSense[] | null) => senses?.map((s) => s.glosses[0]) ?? null;
+	const readingSense = (gloss: string, appliesToKana: string[]): DictSense => ({
+		...sense([gloss]),
+		appliesToKana
+	});
+	// Two spellings, two readings (one only for 開く), and senses tied to each.
+	const AKU = entry(
+		10,
+		[form('開く', true), form('空く')],
+		[form('あく', true), form('ひらく', false, [], ['開く'])],
+		[
+			sense(['to open']),
+			readingSense('to bloom', ['ひらく']),
+			sense(['to become vacant'], [], ['空く']),
+			sense(['to hold (an event)'], [], ['開く'])
+		]
+	);
+
+	it('lists every sense that applies to the spelling and the reading, in order', () => {
+		expect(glosses(cardSensesFor(AKU, '開く', 'あく'))).toEqual(['to open', 'to hold (an event)']);
+		expect(glosses(cardSensesFor(AKU, '開く', 'ひらく'))).toEqual([
+			'to open',
+			'to bloom',
+			'to hold (an event)'
+		]);
+		expect(glosses(cardSensesFor(AKU, '空く', 'あく'))).toEqual(['to open', 'to become vacant']);
+	});
+
+	it('refuses a spelling or reading the entry does not have, and a pair that does not go together', () => {
+		expect(cardSensesFor(AKU, '明く', 'あく')).toBeNull();
+		expect(cardSensesFor(AKU, '開く', 'はく')).toBeNull();
+		expect(cardSensesFor(AKU, '空く', 'ひらく')).toBeNull();
+		// A kana spelling is its own reading.
+		expect(cardSensesFor(AKU, 'あく', 'ひらく')).toBeNull();
+	});
+
+	it('gives a kana spelling the senses of every kanji its reading can be written with', () => {
+		expect(glosses(cardSensesFor(AKU, 'ひらく', 'ひらく'))).toEqual([
+			'to open',
+			'to bloom',
+			'to hold (an event)'
+		]);
+		expect(glosses(cardSensesFor(AKU, 'あく', 'あく'))).toEqual([
+			'to open',
+			'to become vacant',
+			'to hold (an event)'
+		]);
+	});
+
+	it('gives a word with no kanji all its senses', () => {
+		const kanaOnly = entry(11, [], [form('どきどき')], [sense(['throbbing'])]);
+		expect(glosses(cardSensesFor(kanaOnly, 'どきどき', 'どきどき'))).toEqual(['throbbing']);
+	});
+
+	it('matches fullwidth forms against folded input', () => {
+		expect(cardSensesFor(T_SHIRT, 'Tシャツ', 'ティーシャツ')).toHaveLength(1);
+	});
+
+	it('leaves out archaic and obsolete senses', () => {
+		const old = entry(
+			12,
+			[form('妻')],
+			[form('つま')],
+			[sense(['wife']), sense(['beloved'], ['arch']), sense(['spouse (old)'], ['obs'])]
+		);
+		expect(glosses(cardSensesFor(old, '妻', 'つま'))).toEqual(['wife']);
+	});
+
+	it('keeps all applicable senses when every one is archaic or obsolete', () => {
+		const old = entry(
+			13,
+			[form('妹')],
+			[form('いも')],
+			[sense(['beloved'], ['arch']), sense(['wife (old)'], ['obs'])]
+		);
+		expect(glosses(cardSensesFor(old, '妹', 'いも'))).toEqual(['beloved', 'wife (old)']);
+	});
+
+	it('skips senses with no gloss, and returns null when nothing is left', () => {
+		const blank = entry(14, [form('妹')], [form('いも')], [sense([])]);
+		expect(cardSensesFor(blank, '妹', 'いも')).toBeNull();
+	});
+
+	it('accepts every candidate the picker builds', () => {
+		for (const [typed, e] of [
+			['開く', AKU],
+			['ひらく', AKU],
+			['ある', ARU],
+			['Tシャツ', T_SHIRT]
+		] as const) {
+			for (const c of buildCandidates(typed, [e])) {
+				expect(cardSensesFor(e, c.target, c.reading)).not.toBeNull();
+			}
+		}
 	});
 });

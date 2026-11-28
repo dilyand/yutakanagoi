@@ -17,13 +17,15 @@ export const config = { maxDuration: 60 };
 const LIMIT = 20;
 const WINDOW_MS = 5 * 60 * 1000;
 
-// reading/gloss come from the candidate step via the client, so they are
-// untrusted: bounded here, then re-checked in confirmTarget.
+// reading/gloss/entryId come from the candidate step via the client, so they are
+// untrusted: bounded here, then re-checked in confirmTarget (and, for a Word,
+// against the dictionary entry itself before the card call).
 const RequestSchema = z.object({
 	type: z.enum(TARGET_TYPES),
 	target: z.string().max(200),
 	reading: z.string().max(100).optional(),
-	gloss: z.string().max(200).optional()
+	gloss: z.string().max(200).optional(),
+	entryId: z.number().int().positive().optional()
 });
 
 export const POST: RequestHandler = async ({ request, getClientAddress, locals }) => {

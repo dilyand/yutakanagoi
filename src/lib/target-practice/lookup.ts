@@ -2,7 +2,9 @@ import { hasLatinLetter, isKana, normalizeAnswer, toHiragana } from './normalize
 import { validateTargetInput } from './input-validation';
 import { validateCard } from './validate-card';
 import type { CardCheck } from './validate-card';
-import type { Card, TargetType } from './types';
+import { cardGlossFor } from './dictionary';
+import type { DictSense } from './dictionary';
+import type { Card, TargetType, WordSense } from './types';
 
 /**
  * Pure pieces of the lookup step (design doc §2 steps 2-3, §14 step 4): the
@@ -24,6 +26,8 @@ export interface Candidate {
 	reading: string;
 	/** One-line English gloss. */
 	gloss: string;
+	/** Word only: the JMdict entry it came from, whose senses the card is written from. */
+	entryId?: number;
 }
 
 export interface CandidateCheck {
@@ -33,6 +37,10 @@ export interface CandidateCheck {
 
 function readingKey(reading: string): string {
 	return toHiragana(reading).replace(/[〜・]/g, '');
+}
+
+function isEntryId(value: unknown): value is number {
+	return Number.isSafeInteger(value) && (value as number) > 0;
 }
 
 /**
@@ -50,7 +58,7 @@ export function validateCandidates(type: TargetType, raw: unknown[]): CandidateC
 	raw.forEach((entry, index) => {
 		const reason = (() => {
 			if (typeof entry !== 'object' || entry === null) return 'not an object';
-			const { target, reading, gloss } = entry as Record<string, unknown>;
+			const { target, reading, gloss, entryId } = entry as Record<string, unknown>;
 			if (typeof target !== 'string' || typeof reading !== 'string' || typeof gloss !== 'string') {
 				return 'target, reading and gloss must be strings';
 			}
@@ -66,7 +74,12 @@ export function validateCandidates(type: TargetType, raw: unknown[]): CandidateC
 			if (seen.has(key)) return 'duplicate candidate';
 			if (valid.length >= MAX_CANDIDATES) return `more than ${MAX_CANDIDATES} candidates`;
 			seen.add(key);
-			valid.push({ target: check.value, reading: reading.trim(), gloss: cleanGloss });
+			valid.push({
+				target: check.value,
+				reading: reading.trim(),
+				gloss: cleanGloss,
+				...(type === 'word' && isEntryId(entryId) ? { entryId } : {})
+			});
 			return null;
 		})();
 		if (reason) dropped.push({ index, reason });
@@ -86,7 +99,10 @@ export interface ConfirmedTarget {
 	sides?: [string, string];
 	/** Set when the target came from a candidate; identifies the word among homographs. */
 	reading?: string;
+	/** Grammar candidates only. */
 	gloss?: string;
+	/** Word only, and always set there: the dictionary entry the card is written from. */
+	entryId?: number;
 }
 
 export type ConfirmResult =
@@ -95,12 +111,15 @@ export type ConfirmResult =
 /**
  * The card route's trust boundary: re-validates the client-supplied target
  * exactly as the input screen did (it must be Japanese — English goes through
- * the candidate step first), and bounds the optional candidate `reading` and
- * `gloss`, which come from the model via the client and are untrusted.
+ * the candidate step first), and bounds the candidate fields, which come back
+ * through the client and are untrusted. A Word needs its `reading` and
+ * dictionary `entryId` (checked against the entry before the card call); its
+ * `gloss` is ignored, since the card reads the senses from the dictionary. A
+ * Grammar target may carry the model candidate's `reading` and `gloss`.
  */
 export function confirmTarget(
 	type: TargetType,
-	input: { target: string; reading?: string; gloss?: string }
+	input: { target: string; reading?: string; gloss?: string; entryId?: number }
 ): ConfirmResult {
 	const check = validateTargetInput(type, input.target);
 	if (!check.ok) return { ok: false, message: check.message };
@@ -113,8 +132,19 @@ export function confirmTarget(
 	const confirmed: ConfirmedTarget = { type, target: check.value };
 	if (check.sides) confirmed.sides = check.sides;
 
+	if (type === 'word') {
+		const reading = input.reading?.trim();
+		if (reading !== undefined && !isKana(reading, { allowPatternMarks: true })) {
+			return { ok: false, message: 'The reading must be kana only.' };
+		}
+		if (reading === undefined || !isEntryId(input.entryId)) {
+			return { ok: false, message: 'Look the word up and pick it from the dictionary first.' };
+		}
+		return { ok: true, confirmed: { ...confirmed, reading, entryId: input.entryId } };
+	}
+
 	if (input.reading !== undefined || input.gloss !== undefined) {
-		if (type !== 'word' && type !== 'grammar') {
+		if (type !== 'grammar') {
 			return { ok: false, message: 'Only Word and Grammar targets carry a candidate reading.' };
 		}
 		const reading = input.reading?.trim();
@@ -146,21 +176,77 @@ export type ModelCardResult =
 	| { ok: true; card: Record<string, unknown> }
 	| { ok: false; reason: string; suggestedType: string };
 
+export type WordSensesCheck =
+	{ ok: true; senses: WordSense[]; lessCommonSenses: number } | { ok: false; problems: string[] };
+
+/**
+ * Turns a Word card's model picks (`{senseNumbers, example}`) into the card's
+ * senses. The numbers are 1-based into `listed`, the dictionary senses the
+ * prompt showed: each must exist and none may be used twice. Ids are assigned
+ * here and every gloss is written from the dictionary, so the model never says
+ * what the word means. That an example shows the sense it cites can't be
+ * checked in code. Counts and the examples themselves are validateCard's job.
+ */
+export function wordSensesFrom(raw: unknown, listed: DictSense[]): WordSensesCheck {
+	if (!Array.isArray(raw) || raw.length === 0) {
+		return { ok: false, problems: ['senses must have at least one entry'] };
+	}
+	const problems: string[] = [];
+	const used = new Set<number>();
+	const senses = raw.map((entry: unknown, i): WordSense => {
+		const id = i + 1;
+		const { senseNumbers, example } = (entry ?? {}) as Record<string, unknown>;
+		const cited: DictSense[] = [];
+		if (!Array.isArray(senseNumbers) || senseNumbers.length === 0) {
+			problems.push(`sense ${id} cites no dictionary sense`);
+		} else {
+			for (const n of senseNumbers as unknown[]) {
+				if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > listed.length) {
+					problems.push(`sense ${id} cites ${String(n)}, not on the list of ${listed.length}`);
+				} else if (used.has(n)) {
+					problems.push(`dictionary sense ${n} is cited twice`);
+				} else {
+					used.add(n);
+					cited.push(listed[n - 1]);
+				}
+			}
+		}
+		return {
+			id,
+			gloss: cited.length > 0 ? cardGlossFor(cited) : '',
+			example: typeof example === 'string' ? example : ''
+		};
+	});
+	if (problems.length > 0) return { ok: false, problems };
+	return { ok: true, senses, lessCommonSenses: listed.length - used.size };
+}
+
 /**
  * Turns the model's result into a CardCheck: re-attaches `ok`/`type`/`target`,
- * runs validateCard (which also handles the `ok: false` redirect with its
+ * for a Word builds the senses from the dictionary ones (`listed`), runs
+ * validateCard (which also handles the `ok: false` redirect with its
  * suggested type, and rejects a similar_kanji Contrast), then holds the card to
  * the confirmed target — the candidate's reading, and Contrast's sides in the
  * typed order (coverage `side:a` means the first side typed).
  */
-export function checkCardResult(result: ModelCardResult, confirmed: ConfirmedTarget): CardCheck {
+export function checkCardResult(
+	result: ModelCardResult,
+	confirmed: ConfirmedTarget,
+	listed: DictSense[] = []
+): CardCheck {
 	if (!result.ok) {
 		return validateCard(
 			{ ok: false, reason: result.reason, suggestedType: result.suggestedType },
 			confirmed.type
 		);
 	}
-	const raw = { ...result.card, ok: true, type: confirmed.type, target: confirmed.target };
+	let body = result.card;
+	if (confirmed.type === 'word') {
+		const built = wordSensesFrom(body.senses, listed);
+		if (!built.ok) return { status: 'invalid', problems: built.problems };
+		body = { ...body, senses: built.senses, lessCommonSenses: built.lessCommonSenses };
+	}
+	const raw = { ...body, ok: true, type: confirmed.type, target: confirmed.target };
 	const checked = validateCard(raw, confirmed.type);
 	if (checked.status !== 'ok') return checked;
 

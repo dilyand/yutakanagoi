@@ -50,13 +50,34 @@ describe('cardPrompt', () => {
 
 	it('passes a candidate reading and gloss as untrusted grounding', () => {
 		const { user } = cardPrompt({
-			type: 'word',
-			target: '人気',
-			reading: 'ひとけ',
-			gloss: 'signs of people'
+			type: 'grammar',
+			target: '〜かどうか',
+			reading: 'かどうか',
+			gloss: 'whether or not'
 		});
-		expect(user).toContain('Reading: <untrusted>\nひとけ\n</untrusted>');
-		expect(user).toContain('Meaning: <untrusted>\nsigns of people\n</untrusted>');
+		expect(user).toContain('Reading: <untrusted>\nかどうか\n</untrusted>');
+		expect(user).toContain('Meaning: <untrusted>\nwhether or not\n</untrusted>');
+		expect(user).not.toContain('Dictionary senses');
+	});
+});
+
+describe('Word card senses', () => {
+	const { system, user } = cardPrompt({ type: 'word', target: '人気', reading: 'ひとけ' }, [
+		{ pos: ['n'], misc: [], glosses: ['sign of life', 'human presence'] },
+		{ pos: ['n', 'adj-no'], misc: ['uk'], glosses: ['humaneness'] }
+	]);
+
+	it('lists the dictionary senses, numbered, with their codes and every gloss', () => {
+		expect(user).toContain(
+			'Dictionary senses:\n1. [n] sign of life; human presence\n2. [n, adj-no, uk] humaneness'
+		);
+	});
+
+	it('asks for cited sense numbers and a sense-specific example, not glosses', () => {
+		expect(system).toContain('"senseNumbers"');
+		expect(system).toContain('never use a number twice');
+		expect(system).toContain('cannot be read in any other listed sense');
+		expect(system).not.toContain('"lessCommonSenses"');
 	});
 });
 

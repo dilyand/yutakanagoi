@@ -1,17 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logError } from '$lib/server/logger';
 import { withRetry } from '$lib/server/retry';
-import { buildCandidates, foldKey } from '$lib/target-practice/dictionary';
-import type { DictionaryEntry } from '$lib/target-practice/dictionary';
+import { buildCandidates, cardSensesFor, foldKey } from '$lib/target-practice/dictionary';
+import type { DictSense, DictionaryEntry } from '$lib/target-practice/dictionary';
 import { validateCandidates } from '$lib/target-practice/lookup';
 import type { CandidatesResponse } from '$lib/target-practice/lookup';
 
 /**
- * Word candidates from the local JMdict table (design doc §2 step 2): no model
- * call, so no usage cap and no `limit` outcome. The picker's contents come from
+ * Target practice's reads of the local JMdict table: the Word candidates (design
+ * doc §2 step 2) and the senses a Word card is written from (§3). No model call,
+ * so no usage cap and no `limit` outcome. The picker's contents come from
  * `buildCandidates` and still pass through `validateCandidates`, the same trust
  * boundary the model's candidates went through.
  */
+
+const ENTRY_COLUMNS = 'id, common, kanji, kana, senses';
 
 // Enough rows that the common ones are always among them: the query orders common
 // first, and the picker only ever shows MAX_CANDIDATES.
@@ -31,7 +34,7 @@ export async function lookupWordInDictionary(
 	const { data, error } = await withRetry(() =>
 		supabase
 			.from('dictionary_entries')
-			.select('id, common, kanji, kana, senses')
+			.select(ENTRY_COLUMNS)
 			.contains('lookup_keys', [key])
 			.order('common', { ascending: false })
 			.order('id', { ascending: true })
@@ -51,4 +54,22 @@ export async function lookupWordInDictionary(
 		});
 	}
 	return valid.length > 0 ? { status: 'ok', candidates: valid } : { status: 'none' };
+}
+
+/**
+ * The senses of entry `entryId` for this spelling and reading, read here rather
+ * than taken from the client. Null when the entry is gone or does not have that
+ * pair (see `cardSensesFor`).
+ */
+export async function readCardSenses(
+	supabase: SupabaseClient,
+	entryId: number,
+	target: string,
+	reading: string
+): Promise<DictSense[] | null> {
+	const { data, error } = await withRetry(() =>
+		supabase.from('dictionary_entries').select(ENTRY_COLUMNS).eq('id', entryId).maybeSingle()
+	);
+	if (error) throw error;
+	return data ? cardSensesFor(data as DictionaryEntry, target, reading) : null;
 }
