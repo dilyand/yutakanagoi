@@ -17,6 +17,8 @@ export type CardCheck =
 	| { status: 'invalid'; problems: string[] };
 
 export const MAX_WORD_SENSES = 4;
+/** For every card type but Grammar, which takes 2 or 3. */
+export const MAX_MODEL_SENTENCES = 4;
 export const MAX_RARE_READINGS = 1;
 export const MAX_KANJI_COMPOUNDS = 8;
 
@@ -92,7 +94,7 @@ function checkBase(raw: Rec, type: TargetType, problems: string[]) {
 	if (!str(raw.rule)) problems.push('rule is missing');
 	strArray(raw.modelSentences, 'modelSentences', problems, {
 		min: type === 'grammar' ? 2 : 1,
-		max: type === 'grammar' ? 3 : 4
+		max: type === 'grammar' ? 3 : MAX_MODEL_SENTENCES
 	});
 	if (
 		Array.isArray(raw.modelSentences) &&

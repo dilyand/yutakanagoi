@@ -1,6 +1,6 @@
 import { hasLatinLetter, isKana, normalizeAnswer, toHiragana } from './normalize';
 import { validateTargetInput } from './input-validation';
-import { validateCard } from './validate-card';
+import { MAX_MODEL_SENTENCES, validateCard } from './validate-card';
 import type { CardCheck } from './validate-card';
 import { cardGlossFor } from './dictionary';
 import type { DictSense } from './dictionary';
@@ -223,8 +223,9 @@ export function wordSensesFrom(raw: unknown, listed: DictSense[]): WordSensesChe
 
 /**
  * Turns the model's result into a CardCheck: re-attaches `ok`/`type`/`target`,
- * for a Word builds the senses from the dictionary ones (`listed`), runs
- * validateCard (which also handles the `ok: false` redirect with its
+ * for a Word builds the senses from the dictionary ones (`listed`) and drops
+ * model sentences past the limit (the schema can't cap them, and on a card with
+ * several senses the model writes more than asked), runs validateCard (which also handles the `ok: false` redirect with its
  * suggested type, and rejects a similar_kanji Contrast), then holds the card to
  * the confirmed target — the candidate's reading, and Contrast's sides in the
  * typed order (coverage `side:a` means the first side typed).
@@ -245,6 +246,9 @@ export function checkCardResult(
 		const built = wordSensesFrom(body.senses, listed);
 		if (!built.ok) return { status: 'invalid', problems: built.problems };
 		body = { ...body, senses: built.senses, lessCommonSenses: built.lessCommonSenses };
+		if (Array.isArray(body.modelSentences)) {
+			body.modelSentences = body.modelSentences.slice(0, MAX_MODEL_SENTENCES);
+		}
 	}
 	const raw = { ...body, ok: true, type: confirmed.type, target: confirmed.target };
 	const checked = validateCard(raw, confirmed.type);

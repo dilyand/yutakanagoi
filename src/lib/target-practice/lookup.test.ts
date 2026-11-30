@@ -299,6 +299,15 @@ describe('checkCardResult', () => {
 		expect(wordWith([{ senseNumbers: [1], example: 'strict' }], listed).status).toBe('invalid');
 	});
 
+	it('keeps the first four of a Word’s model sentences instead of refusing the card', () => {
+		const { card } = wordKibishii;
+		const result = asModelResult(card) as { ok: true; card: Record<string, unknown> };
+		const sentences = ['一', '二', '三', '四', '五'].map((n) => `厳しい例文${n}。`);
+		result.card.modelSentences = sentences;
+		const checked = checkCardResult(result, confirmedFor(card), listedFor(card));
+		expect(checked.status === 'ok' && checked.card.modelSentences).toEqual(sentences.slice(0, 4));
+	});
+
 	it('refuses a Word card citing a sense that is not listed', () => {
 		expect(wordWith([pick(6)], listed)).toEqual({
 			status: 'invalid',
