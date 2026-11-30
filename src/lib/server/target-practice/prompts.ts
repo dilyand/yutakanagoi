@@ -96,7 +96,9 @@ const CARD_FIELDS: Record<TargetType, string> = {
 	word:
 		'WORD card. "reading": the whole word in kana. The message lists the senses of the word from ' +
 		'the JMdict dictionary, numbered, with JMdict part-of-speech and usage codes in brackets; ' +
-		'that list is the only source of what the word means. "senses": the main senses, most common ' +
+		'that list is the only source of what the word means. The bracketed codes are only for your ' +
+		'information: never quote them in anything you write; where the grammar matters, say it in ' +
+		'plain English. "senses": the main senses, most common ' +
 		'first, in "first", then "second", "third" and "fourth" as far as the word needs them; from a ' +
 		'long list, take the most useful and leave the others out. You do not write their meanings. ' +
 		'Each entry has ' +

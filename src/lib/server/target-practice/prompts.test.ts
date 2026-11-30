@@ -73,6 +73,10 @@ describe('Word card senses', () => {
 		);
 	});
 
+	it('tells the model not to quote the dictionary codes', () => {
+		expect(system).toContain('never quote them in anything you write');
+	});
+
 	it('asks for cited sense numbers and a sense-specific example, not glosses', () => {
 		expect(system).toContain('"senseNumbers"');
 		expect(system).toContain('never use a number twice');
