@@ -57,8 +57,9 @@
 	let recents = $state<RecentTarget[]>([]);
 	let resumable = $state<SessionState | null>(null);
 	let session = $state<SessionState | null>(null);
-	// Where "Not what I meant" goes back to: a recent target never had an input screen.
-	let fromRecent = false;
+	// Where "Back" on the card goes: a recent or resumed target never had an input screen,
+	// and a card picked from the candidates returns to that list.
+	let cardFrom: 'home' | 'input' | 'candidates' = 'input';
 
 	// Bumped whenever a session is started, resumed or abandoned, so a response from an
 	// earlier one (still in flight) is ignored instead of landing in the wrong session.
@@ -97,7 +98,6 @@
 		lastInput = '';
 		errorMessage = '';
 		switchOffer = null;
-		fromRecent = false;
 		screen = 'input';
 	}
 
@@ -110,6 +110,7 @@
 		lastInput = check.value;
 		switchOffer = null;
 		return withBusy(async () => {
+			cardFrom = 'input';
 			if (!check.needsCandidates) {
 				await buildCard({ type, target: check.value });
 				return;
@@ -133,6 +134,7 @@
 	}
 
 	function pickCandidate(c: Candidate) {
+		cardFrom = 'candidates';
 		return withBusy(() => buildCard({ type, ...c }));
 	}
 
@@ -171,7 +173,7 @@
 
 	function openRecent(recent: RecentTarget) {
 		type = recent.type;
-		fromRecent = true;
+		cardFrom = 'home';
 		errorMessage = '';
 		begin(newSession(recent.card));
 	}
@@ -257,7 +259,8 @@
 		generationToken += 1;
 		session = null;
 		clearSnapshot(userId);
-		screen = fromRecent ? 'home' : 'input';
+		errorMessage = '';
+		screen = cardFrom;
 	}
 
 	function anotherRound() {
@@ -287,7 +290,7 @@
 			stage2: { ...saved.stage2, retrying: false }
 		};
 		type = saved.card.type;
-		fromRecent = true;
+		cardFrom = 'home';
 		screen = saved.at === 'not_started' ? 'card' : 'session';
 		for (const stage of [1, 2] as const) {
 			if ((stage === 1 ? saved.stage1 : saved.stage2).status === 'pending') {
@@ -389,7 +392,7 @@
 			reasons={CARD_FLAG_REASONS}
 			item={undefined}
 		/>
-		<p class="cancel"><button onclick={backFromCard}>Not what I meant</button></p>
+		<p class="cancel"><button onclick={backFromCard}>Back</button></p>
 	</div>
 {:else if screen === 'session' && session}
 	<SessionRunner
