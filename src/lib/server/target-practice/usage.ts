@@ -5,7 +5,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 // loop that never touches the session/lookup counters. Tune from the token
 // totals in target_practice_usage after the first week of real use.
 export const USAGE_LIMITS = {
-	sessionsPerDay: 5,
+	// TEMPORARY (2026-12-05): 5 while the practice session is redesigned, raised so it
+	// can be tested freely. The output-token ceiling below still bounds the spend.
+	sessionsPerDay: 100,
 	lookupsPerDay: 30,
 	outputTokensPerDay: 150_000
 } as const;
