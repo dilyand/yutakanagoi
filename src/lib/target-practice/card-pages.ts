@@ -1,0 +1,30 @@
+import type { Card } from './types';
+
+/**
+ * The target card is shown one section at a time (Prev / Next), so each fits on
+ * one screen. `main` is the rule and the type's own facts and is always first
+ * (a Word's first two senses are on it; a phone screen holds the rule and two
+ * senses, and a sense's gloss can run to several lines); the others are left out
+ * when the card has nothing for them.
+ */
+export type CardPage = 'main' | 'moreSenses' | 'forms' | 'sentences';
+
+export const SENSES_ON_MAIN_PAGE = 2;
+
+export function cardPages(card: Card): CardPage[] {
+	const pages: CardPage[] = ['main'];
+	if (card.type === 'word') {
+		if (card.senses.length > SENSES_ON_MAIN_PAGE) pages.push('moreSenses');
+		if (card.forms.length > 0) pages.push('forms');
+	}
+	if (card.modelSentences.length > 0) pages.push('sentences');
+	return pages;
+}
+
+/** A page's heading; `main` has none (the rule speaks for itself). */
+export const PAGE_TITLES: Record<CardPage, string | null> = {
+	main: null,
+	moreSenses: 'More senses',
+	forms: 'Common forms',
+	sentences: 'Example sentences'
+};
