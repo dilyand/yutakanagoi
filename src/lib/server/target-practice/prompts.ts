@@ -174,7 +174,9 @@ function contrastInstruction(reading: string, other: string): string {
 		`only ${other} has and marks which listed senses ${reading} shares with it. Write one or ` +
 		`two short English sentences (at most 200 characters) on when ${reading} is used and when ` +
 		`${other} is, from those lists alone: add nothing they do not say, and name no word but the ` +
-		'two readings.'
+		'two readings. Where a sense is marked as shared, say so on its own, as something both ' +
+		'readings can mean; never tie it to the sense you just described, and put what only one ' +
+		'reading covers in its own sentence.'
 	);
 }
 

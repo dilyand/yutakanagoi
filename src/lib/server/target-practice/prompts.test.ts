@@ -113,6 +113,7 @@ describe('Word card reading contrast', () => {
 		expect(system).toContain('"readingContrast": this word has a second reading, よける');
 		expect(system).toContain('on when さける is used and when よける is');
 		expect(system).toContain('from those lists alone');
+		expect(system).toContain('never tie it to the sense you just described');
 	});
 
 	it('says nothing of it when there is no other reading to compare', () => {
