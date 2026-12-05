@@ -67,7 +67,10 @@ const WordBody = z.object({
 		third: cardSense().optional(),
 		fourth: cardSense().optional()
 	}),
-	forms: z.array(z.string())
+	forms: z.array(z.string()),
+	// Only asked for when the dictionary splits the senses between two readings; the
+	// server drops it otherwise (lookup.ts checkCardResult).
+	readingContrast: z.string().optional()
 });
 
 const KanjiBody = z.object({

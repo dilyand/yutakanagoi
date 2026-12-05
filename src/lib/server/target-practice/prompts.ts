@@ -1,7 +1,7 @@
 import { NO_ROMAJI_NOTE, UNTRUSTED_INPUT_NOTE, tagUntrusted } from '$lib/server/claude-shared';
 import { MAX_CANDIDATES } from '$lib/target-practice/lookup';
 import type { ConfirmedTarget } from '$lib/target-practice/lookup';
-import type { DictSense } from '$lib/target-practice/dictionary';
+import type { DictSense, ReadingContrast } from '$lib/target-practice/dictionary';
 import type { TargetType } from '$lib/target-practice/types';
 
 /**
@@ -147,17 +147,46 @@ const CARD_FIELDS: Record<TargetType, string> = {
 		'so there is nothing sensible to tell apart.'
 };
 
-/** One numbered line per sense; the numbers are what the model cites. */
-function senseList(senses: DictSense[]): string[] {
-	return senses.map(
-		(s, i) => `${i + 1}. [${[...s.pos, ...s.misc].join(', ')}] ${s.glosses.join('; ')}`
+function senseText(s: DictSense): string {
+	return `[${[...s.pos, ...s.misc].join(', ')}] ${s.glosses.join('; ')}`;
+}
+
+/**
+ * One numbered line per sense; the numbers are what the model cites. With a
+ * second reading to compare, each line also says whether that reading has the
+ * sense too.
+ */
+function senseList(senses: DictSense[], contrast: ReadingContrast | null): string[] {
+	return senses.map((s, i) => {
+		const mark = contrast
+			? contrast.shared[i]
+				? ` (${contrast.reading} has it too)`
+				: ' (this reading only)'
+			: '';
+		return `${i + 1}. ${senseText(s)}${mark}`;
+	});
+}
+
+/** What a Word card says about its other reading, when the dictionary splits the senses. */
+function contrastInstruction(reading: string, other: string): string {
+	return (
+		`"readingContrast": this word has a second reading, ${other}; the message lists the senses ` +
+		`only ${other} has and marks which listed senses ${reading} shares with it. Write one or ` +
+		`two short English sentences (at most 200 characters) on when ${reading} is used and when ` +
+		`${other} is, from those lists alone: add nothing they do not say, and name no word but the ` +
+		'two readings.'
 	);
 }
 
-/** `senses`: a Word's dictionary senses (see `cardSensesFor`); no other type has any. */
+/**
+ * `senses`: a Word's dictionary senses (see `cardSensesFor`); no other type has
+ * any. `contrast`: a second reading of the Word to compare it with, if the
+ * dictionary splits the senses between the two (see `readingContrastFor`).
+ */
 export function cardPrompt(
 	confirmed: ConfirmedTarget,
-	senses: DictSense[] = []
+	senses: DictSense[] = [],
+	contrast: ReadingContrast | null = null
 ): { system: string; user: string } {
 	const { type } = confirmed;
 	const lines = [`Type: ${type} — ${TYPE_LABEL[type]}`];
@@ -171,10 +200,23 @@ export function cardPrompt(
 	}
 	if (confirmed.reading) lines.push(`Reading: ${tagUntrusted(confirmed.reading)}`);
 	if (confirmed.gloss) lines.push(`Meaning: ${tagUntrusted(confirmed.gloss)}`);
-	if (senses.length > 0) lines.push('Dictionary senses:', ...senseList(senses));
+	if (senses.length > 0) lines.push('Dictionary senses:', ...senseList(senses, contrast));
+	const compare = type === 'word' && contrast !== null && confirmed.reading !== undefined;
+	if (compare) {
+		lines.push(
+			`Senses only the other reading, ${contrast.reading}, has:`,
+			...contrast.otherOnly.map((s) => `- ${senseText(s)}`)
+		);
+	}
+	const fields =
+		type !== 'word'
+			? CARD_FIELDS[type]
+			: compare
+				? `${CARD_FIELDS.word} ${contrastInstruction(confirmed.reading!, contrast.reading)}`
+				: `${CARD_FIELDS.word} Leave "readingContrast" out.`;
 
 	return {
-		system: `${CARD_COMMON} ${CARD_DECLINE[type]} ${CARD_FIELDS[type]} ${NO_ROMAJI_NOTE} ${UNTRUSTED_INPUT_NOTE}`,
+		system: `${CARD_COMMON} ${CARD_DECLINE[type]} ${fields} ${NO_ROMAJI_NOTE} ${UNTRUSTED_INPUT_NOTE}`,
 		user: lines.join('\n')
 	};
 }

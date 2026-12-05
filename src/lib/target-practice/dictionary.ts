@@ -223,14 +223,37 @@ export function cardSensesFor(
 	target: string,
 	reading: string
 ): DictSense[] | null {
+	const resolved = resolveReading(entry, target, reading);
+	if (!resolved) return null;
+	const listed = listedSenses(entry, resolved.kana, resolved.spellings);
+	return listed.length > 0 ? listed : null;
+}
+
+/**
+ * The kana form and the kanji spellings a (target, reading) pair stands for, or
+ * null when the entry does not have that pair. A kana target has no spelling of
+ * its own, so it stands for every kanji spelling its reading can be written with.
+ */
+function resolveReading(
+	entry: DictionaryEntry,
+	target: string,
+	reading: string
+): { kana: DictForm; spellings: DictForm[] } | null {
 	const targetKey = foldKey(target);
 	const readingKey = foldKey(reading);
 	const kana = entry.kana.find((f) => foldKey(f.text) === readingKey);
 	if (!kana) return null;
 	const kanji = entry.kanji.find((f) => foldKey(f.text) === targetKey);
 	if (kanji ? !kanaFitsKanji(kana, kanji.text) : targetKey !== readingKey) return null;
+	return {
+		kana,
+		spellings: kanji ? [kanji] : entry.kanji.filter((k) => kanaFitsKanji(kana, k.text))
+	};
+}
 
-	const spellings = kanji ? [kanji] : entry.kanji.filter((k) => kanaFitsKanji(kana, k.text));
+/** The current senses (see `cardSensesFor`) of one reading of the given spellings. */
+function listedSenses(entry: DictionaryEntry, kana: DictForm, spellings: DictForm[]): DictSense[] {
+	const readingKey = foldKey(kana.text);
 	const applicable = entry.senses.filter(
 		(s) =>
 			s.glosses.length > 0 &&
@@ -238,8 +261,73 @@ export function cardSensesFor(
 			(appliesToAll(s.appliesToKanji) || spellings.some((k) => s.appliesToKanji!.includes(k.text)))
 	);
 	const current = applicable.filter((s) => !hasAny(s.misc, OLD_SENSE_TAGS));
-	const listed = current.length > 0 ? current : applicable;
-	return listed.length > 0 ? listed : null;
+	return current.length > 0 ? current : applicable;
+}
+
+// --- Two readings of one word -------------------------------------------
+
+/**
+ * How another reading of the same word differs from the card's, where the
+ * dictionary splits the senses between them (避ける: さける avoids a situation or
+ * question, よける dodges something physically).
+ */
+export interface ReadingContrast {
+	/** The other reading, as the dictionary writes it. */
+	reading: string;
+	/** One per sense `cardSensesFor` lists, in order: whether the other reading has it too. */
+	shared: boolean[];
+	/** The senses only the other reading has. */
+	otherOnly: DictSense[];
+}
+
+/**
+ * The other reading of the card's word to compare it with, or null when there is
+ * none worth comparing: each reading must have a listed sense the other lacks (a
+ * reading that only has fewer senses, or the same ones, is not a contrast). With
+ * several other readings, the one with the most senses of its own. Rare kana
+ * forms are never offered.
+ */
+export function readingContrastFor(
+	entry: DictionaryEntry,
+	target: string,
+	reading: string
+): ReadingContrast | null {
+	const resolved = resolveReading(entry, target, reading);
+	if (!resolved) return null;
+	const { kana, spellings } = resolved;
+	const own = listedSenses(entry, kana, spellings);
+
+	let best: ReadingContrast | null = null;
+	for (const other of entry.kana) {
+		if (foldKey(other.text) === foldKey(kana.text) || hasAny(other.tags, RARE_KANA_TAGS)) continue;
+		if (spellings.length > 0 && !spellings.some((k) => kanaFitsKanji(other, k.text))) continue;
+		// Archaic senses never make a reading worth comparing, even when it has nothing else.
+		const theirs = listedSenses(entry, other, spellings).filter(
+			(x) => !hasAny(x.misc, OLD_SENSE_TAGS)
+		);
+		const otherOnly = theirs.filter((s) => !own.includes(s));
+		const hasOwn = own.some((s) => !theirs.includes(s));
+		if (otherOnly.length === 0 || !hasOwn) continue;
+		if (!best || otherOnly.length > best.otherOnly.length) {
+			best = { reading: other.text, shared: own.map((s) => theirs.includes(s)), otherOnly };
+		}
+	}
+	return best;
+}
+
+/** What a Word card is written from: its senses, and a second reading to compare. */
+export interface CardDictionary {
+	senses: DictSense[];
+	contrast: ReadingContrast | null;
+}
+
+export function cardDictionaryFor(
+	entry: DictionaryEntry,
+	target: string,
+	reading: string
+): CardDictionary | null {
+	const senses = cardSensesFor(entry, target, reading);
+	return senses ? { senses, contrast: readingContrastFor(entry, target, reading) } : null;
 }
 
 /**

@@ -136,6 +136,13 @@ function checkWord(raw: Rec, problems: string[]) {
 	if (!Number.isInteger(raw.lessCommonSenses) || (raw.lessCommonSenses as number) < 0) {
 		problems.push('lessCommonSenses must be a non-negative integer');
 	}
+	const contrast = raw.readingContrast;
+	if (
+		contrast !== undefined &&
+		(!isRec(contrast) || !str(contrast.reading) || !isKana(contrast.reading) || !str(contrast.note))
+	) {
+		problems.push('readingContrast must have a kana reading and a note');
+	}
 }
 
 function checkKanji(raw: Rec, problems: string[]) {

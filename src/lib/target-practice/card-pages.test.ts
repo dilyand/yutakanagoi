@@ -8,6 +8,12 @@ describe('cardPages', () => {
 		expect(cardPages(wordKibishii.card)).toEqual(['main', 'moreSenses', 'forms', 'sentences']);
 	});
 
+	it('puts a reading comparison after the senses, when the card has one', () => {
+		const card = wordKibishii.card as WordCard;
+		const compared: WordCard = { ...card, readingContrast: { reading: 'よける', note: 'A note.' } };
+		expect(cardPages(compared)).toEqual(['main', 'moreSenses', 'compare', 'forms', 'sentences']);
+	});
+
 	it('keeps a Word with two senses or fewer on one senses page', () => {
 		const card = wordKibishii.card as WordCard;
 		expect(cardPages({ ...card, senses: card.senses.slice(0, 2) })).toEqual([

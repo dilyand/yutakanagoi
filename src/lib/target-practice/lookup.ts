@@ -3,7 +3,7 @@ import { validateTargetInput } from './input-validation';
 import { MAX_MODEL_SENTENCES, validateCard } from './validate-card';
 import type { CardCheck } from './validate-card';
 import { cardGlossFor } from './dictionary';
-import type { DictSense } from './dictionary';
+import type { DictSense, ReadingContrast } from './dictionary';
 import type { Card, TargetType, WordSense } from './types';
 
 /**
@@ -16,6 +16,8 @@ import type { Card, TargetType, WordSense } from './types';
 
 export const MAX_CANDIDATES = 4;
 export const MAX_GLOSS_LENGTH = 100;
+/** The model is asked for 200; this is the most a card keeps. */
+export const MAX_CONTRAST_NOTE_LENGTH = 240;
 
 // --- Candidates ----------------------------------------------------------
 
@@ -222,9 +224,21 @@ export function wordSensesFrom(raw: unknown, listed: DictSense[]): WordSensesChe
 }
 
 /**
+ * The note comparing a Word's two readings, if the model wrote a usable one: English
+ * text of a sensible length. A missing or unusable note is not a bad card; the
+ * comparison is left off.
+ */
+function contrastNoteFrom(raw: unknown): string | null {
+	if (typeof raw !== 'string') return null;
+	const note = raw.trim();
+	return hasLatinLetter(note) && note.length <= MAX_CONTRAST_NOTE_LENGTH ? note : null;
+}
+
+/**
  * Turns the model's result into a CardCheck: re-attaches `ok`/`type`/`target`,
- * for a Word builds the senses from the dictionary ones (`listed`) and drops
- * model sentences past the limit (the schema can't cap them, and on a card with
+ * for a Word builds the senses from the dictionary ones (`listed`), keeps the
+ * model's comparison with the word's other reading (`contrast`) when it offered
+ * one and the note is usable, and drops model sentences past the limit (the schema can't cap them, and on a card with
  * several senses the model writes more than asked), runs validateCard (which also handles the `ok: false` redirect with its
  * suggested type, and rejects a similar_kanji Contrast), then holds the card to
  * the confirmed target — the candidate's reading, and Contrast's sides in the
@@ -233,7 +247,8 @@ export function wordSensesFrom(raw: unknown, listed: DictSense[]): WordSensesChe
 export function checkCardResult(
 	result: ModelCardResult,
 	confirmed: ConfirmedTarget,
-	listed: DictSense[] = []
+	listed: DictSense[] = [],
+	contrast: ReadingContrast | null = null
 ): CardCheck {
 	if (!result.ok) {
 		return validateCard(
@@ -245,7 +260,10 @@ export function checkCardResult(
 	if (confirmed.type === 'word') {
 		const built = wordSensesFrom(body.senses, listed);
 		if (!built.ok) return { status: 'invalid', problems: built.problems };
-		body = { ...body, senses: built.senses, lessCommonSenses: built.lessCommonSenses };
+		const { readingContrast, ...rest } = body;
+		body = { ...rest, senses: built.senses, lessCommonSenses: built.lessCommonSenses };
+		const note = contrast ? contrastNoteFrom(readingContrast) : null;
+		if (contrast && note) body.readingContrast = { reading: contrast.reading, note };
 		if (Array.isArray(body.modelSentences)) {
 			body.modelSentences = body.modelSentences.slice(0, MAX_MODEL_SENTENCES);
 		}

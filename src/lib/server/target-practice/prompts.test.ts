@@ -86,6 +86,49 @@ describe('Word card senses', () => {
 	});
 });
 
+describe('Word card reading contrast', () => {
+	const senses = [
+		{ pos: ['v1'], misc: [], glosses: ['to avoid (situation)'] },
+		{ pos: ['v1'], misc: [], glosses: ['to ward off'] }
+	];
+	const confirmed = { type: 'word' as const, target: '避ける', reading: 'さける' };
+	const contrast = {
+		reading: 'よける',
+		shared: [false, true],
+		otherOnly: [{ pos: ['v1'], misc: ['uk'], glosses: ['to avoid (physical contact with)'] }]
+	};
+
+	it('marks which senses the other reading shares and lists the ones only it has', () => {
+		const { user } = cardPrompt(confirmed, senses, contrast);
+		expect(user).toContain(
+			'1. [v1] to avoid (situation) (this reading only)\n2. [v1] to ward off (よける has it too)'
+		);
+		expect(user).toContain(
+			'Senses only the other reading, よける, has:\n- [v1, uk] to avoid (physical contact with)'
+		);
+	});
+
+	it('asks for a short note on when each reading is used, from the lists alone', () => {
+		const { system } = cardPrompt(confirmed, senses, contrast);
+		expect(system).toContain('"readingContrast": this word has a second reading, よける');
+		expect(system).toContain('on when さける is used and when よける is');
+		expect(system).toContain('from those lists alone');
+		expect(system).not.toContain('Leave "readingContrast" out.');
+	});
+
+	it('tells the model to leave the field out when there is no other reading to compare', () => {
+		const { system, user } = cardPrompt(confirmed, senses);
+		expect(system).toContain('Leave "readingContrast" out.');
+		expect(user).not.toContain('Senses only the other reading');
+		expect(user).not.toContain('this reading only');
+	});
+
+	it('says nothing about it on other card types', () => {
+		const { system } = cardPrompt({ type: 'grammar', target: '〜かどうか' });
+		expect(system).not.toContain('readingContrast');
+	});
+});
+
 describe('Word card forms', () => {
 	it('asks for each common form with an English gloss ("form — gloss")', () => {
 		const { system } = cardPrompt({ type: 'word', target: '厳しい' });

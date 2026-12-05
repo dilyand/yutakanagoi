@@ -7,7 +7,7 @@ import type { Card } from './types';
  * senses, and a sense's gloss can run to several lines); the others are left out
  * when the card has nothing for them.
  */
-export type CardPage = 'main' | 'moreSenses' | 'forms' | 'sentences';
+export type CardPage = 'main' | 'moreSenses' | 'compare' | 'forms' | 'sentences';
 
 export const SENSES_ON_MAIN_PAGE = 2;
 
@@ -15,6 +15,7 @@ export function cardPages(card: Card): CardPage[] {
 	const pages: CardPage[] = ['main'];
 	if (card.type === 'word') {
 		if (card.senses.length > SENSES_ON_MAIN_PAGE) pages.push('moreSenses');
+		if (card.readingContrast) pages.push('compare');
 		if (card.forms.length > 0) pages.push('forms');
 	}
 	if (card.modelSentences.length > 0) pages.push('sentences');
@@ -25,6 +26,7 @@ export function cardPages(card: Card): CardPage[] {
 export const PAGE_TITLES: Record<CardPage, string | null> = {
 	main: null,
 	moreSenses: 'More senses',
+	compare: null, // the card names the other reading itself
 	forms: 'Common forms',
 	sentences: 'Example sentences'
 };

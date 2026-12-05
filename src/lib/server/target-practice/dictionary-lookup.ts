@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logError } from '$lib/server/logger';
 import { withRetry } from '$lib/server/retry';
-import { buildCandidates, cardSensesFor, foldKey } from '$lib/target-practice/dictionary';
-import type { DictSense, DictionaryEntry } from '$lib/target-practice/dictionary';
+import { buildCandidates, cardDictionaryFor, foldKey } from '$lib/target-practice/dictionary';
+import type { CardDictionary, DictionaryEntry } from '$lib/target-practice/dictionary';
 import { validateCandidates } from '$lib/target-practice/lookup';
 import type { CandidatesResponse } from '$lib/target-practice/lookup';
 
@@ -57,19 +57,20 @@ export async function lookupWordInDictionary(
 }
 
 /**
- * The senses of entry `entryId` for this spelling and reading, read here rather
- * than taken from the client. Null when the entry is gone or does not have that
- * pair (see `cardSensesFor`).
+ * What a Word card is written from, read from entry `entryId` here rather than
+ * taken from the client: the senses for this spelling and reading, and a second
+ * reading to compare when the dictionary splits the senses. Null when the entry
+ * is gone or does not have that pair (see `cardDictionaryFor`).
  */
-export async function readCardSenses(
+export async function readCardDictionary(
 	supabase: SupabaseClient,
 	entryId: number,
 	target: string,
 	reading: string
-): Promise<DictSense[] | null> {
+): Promise<CardDictionary | null> {
 	const { data, error } = await withRetry(() =>
 		supabase.from('dictionary_entries').select(ENTRY_COLUMNS).eq('id', entryId).maybeSingle()
 	);
 	if (error) throw error;
-	return data ? cardSensesFor(data as DictionaryEntry, target, reading) : null;
+	return data ? cardDictionaryFor(data as DictionaryEntry, target, reading) : null;
 }

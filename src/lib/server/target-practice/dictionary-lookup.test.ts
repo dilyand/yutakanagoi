@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const logError = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock('$lib/server/logger', () => ({ logError }));
 
-import { lookupWordInDictionary, readCardSenses } from './dictionary-lookup';
+import { lookupWordInDictionary, readCardDictionary } from './dictionary-lookup';
 
 const TABERU = {
 	id: 1358280,
@@ -88,26 +88,59 @@ function clientReading(result: { data: unknown; error: unknown }) {
 	return { supabase: { from: vi.fn(() => query) } as unknown as SupabaseClient, eq };
 }
 
-describe('readCardSenses', () => {
+describe('readCardDictionary', () => {
+	const SAKERU = {
+		id: 1583260,
+		common: true,
+		kanji: [{ text: '避ける', common: true, tags: [] }],
+		kana: [
+			{ text: 'さける', common: true, tags: [] },
+			{ text: 'よける', common: true, tags: [] }
+		],
+		senses: [
+			{
+				pos: ['v1'],
+				misc: [],
+				glosses: ['to avoid (physical contact with)'],
+				appliesToKana: ['よける']
+			},
+			{ pos: ['v1'], misc: [], glosses: ['to avoid (situation)'], appliesToKana: ['さける'] }
+		]
+	};
+
 	it('reads the entry by id and returns its senses for that spelling and reading', async () => {
 		const { supabase, eq } = clientReading({ data: TABERU, error: null });
-		expect(await readCardSenses(supabase, 1358280, '食べる', 'たべる')).toEqual(TABERU.senses);
+		expect(await readCardDictionary(supabase, 1358280, '食べる', 'たべる')).toEqual({
+			senses: TABERU.senses,
+			contrast: null
+		});
 		expect(eq).toHaveBeenCalledWith('id', 1358280);
+	});
+
+	it('also returns the other reading when the dictionary splits the senses between them', async () => {
+		const { supabase } = clientReading({ data: SAKERU, error: null });
+		const result = await readCardDictionary(supabase, 1583260, '避ける', 'さける');
+		expect(result?.senses).toEqual([SAKERU.senses[1]]);
+		expect(result?.contrast).toEqual({
+			reading: 'よける',
+			shared: [false],
+			otherOnly: [SAKERU.senses[0]]
+		});
 	});
 
 	it('returns null for a missing entry', async () => {
 		const { supabase } = clientReading({ data: null, error: null });
-		expect(await readCardSenses(supabase, 1, '食べる', 'たべる')).toBeNull();
+		expect(await readCardDictionary(supabase, 1, '食べる', 'たべる')).toBeNull();
 	});
 
 	it('returns null when the entry does not have that spelling and reading', async () => {
 		const { supabase } = clientReading({ data: TABERU, error: null });
-		expect(await readCardSenses(supabase, 1358280, '飲む', 'のむ')).toBeNull();
+		expect(await readCardDictionary(supabase, 1358280, '飲む', 'のむ')).toBeNull();
 	});
 
 	it('lets a database failure propagate', async () => {
 		const dbError = Object.assign(new Error('db down'), { code: '57P01' });
 		const { supabase } = clientReading({ data: null, error: dbError });
-		await expect(readCardSenses(supabase, 1, '食べる', 'たべる')).rejects.toBe(dbError);
+		await expect(readCardDictionary(supabase, 1, '食べる', 'たべる')).rejects.toBe(dbError);
 	});
 });

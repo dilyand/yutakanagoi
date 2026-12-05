@@ -5,6 +5,7 @@ import {
 	cardSensesFor,
 	foldKey,
 	glossFor,
+	readingContrastFor,
 	toDictionaryRow
 } from './dictionary';
 import type { DictForm, DictSense, DictionaryEntry, JmdictWord } from './dictionary';
@@ -320,6 +321,94 @@ describe('cardGlossFor', () => {
 		expect(
 			cardGlossFor([sense(['deadline', 'cut-off']), sense(['closing']), sense(['deadline'])])
 		).toBe('deadline; closing');
+	});
+});
+
+describe('readingContrastFor', () => {
+	const only = (gloss: string, appliesToKana: string[], misc: string[] = []): DictSense => ({
+		...sense([gloss], misc),
+		appliesToKana
+	});
+	const glosses = (senses: DictSense[]) => senses.map((s) => s.glosses[0]);
+	// 避ける: one entry, two readings, the senses split between them.
+	const SAKERU = entry(
+		20,
+		[form('避ける', true)],
+		[form('さける', true), form('よける', true)],
+		[
+			only('to avoid (physical contact with)', ['よける']),
+			only('to avoid (situation)', ['さける']),
+			sense(['to ward off']),
+			only('to move out of the way', ['よける'])
+		]
+	);
+
+	it('names the other reading and the senses only it has, and which listed senses both share', () => {
+		const contrast = readingContrastFor(SAKERU, '避ける', 'さける');
+		expect(contrast?.reading).toBe('よける');
+		expect(glosses(contrast!.otherOnly)).toEqual([
+			'to avoid (physical contact with)',
+			'to move out of the way'
+		]);
+		// The さける card lists "to avoid (situation)" and "to ward off".
+		expect(contrast?.shared).toEqual([false, true]);
+	});
+
+	it('works from the other side, and for a kana spelling', () => {
+		const contrast = readingContrastFor(SAKERU, '避ける', 'よける');
+		expect(contrast?.reading).toBe('さける');
+		expect(glosses(contrast!.otherOnly)).toEqual(['to avoid (situation)']);
+		// The よける card lists all three of its senses; only "to ward off" is shared.
+		expect(contrast?.shared).toEqual([false, true, false]);
+		expect(readingContrastFor(SAKERU, 'よける', 'よける')?.reading).toBe('さける');
+	});
+
+	it('offers nothing when no sense is split between the readings', () => {
+		const same = entry(21, [form('A')], [form('あ'), form('い')], [sense(['x']), sense(['y'])]);
+		expect(readingContrastFor(same, 'A', 'あ')).toBeNull();
+	});
+
+	it('offers nothing when one reading only has fewer senses than the other', () => {
+		const narrow = entry(
+			22,
+			[form('A')],
+			[form('あ'), form('い')],
+			[sense(['x']), only('y', ['あ'])]
+		);
+		expect(readingContrastFor(narrow, 'A', 'あ')).toBeNull();
+		expect(readingContrastFor(narrow, 'A', 'い')).toBeNull();
+	});
+
+	it('does not count archaic senses, or compare with a rare kana form', () => {
+		const old = entry(
+			23,
+			[form('A')],
+			[form('あ'), form('い')],
+			[only('x', ['あ']), only('y (old)', ['い'], ['arch'])]
+		);
+		expect(readingContrastFor(old, 'A', 'あ')).toBeNull();
+		const rare = entry(
+			24,
+			[form('A')],
+			[form('あ'), form('い', false, ['rk'])],
+			[only('x', ['あ']), only('y', ['い'])]
+		);
+		expect(readingContrastFor(rare, 'A', 'あ')).toBeNull();
+	});
+
+	it('picks the other reading with the most senses of its own', () => {
+		const three = entry(
+			25,
+			[form('A')],
+			[form('あ'), form('い'), form('う')],
+			[only('x', ['あ']), only('y', ['い']), only('z1', ['う']), only('z2', ['う'])]
+		);
+		expect(readingContrastFor(three, 'A', 'あ')?.reading).toBe('う');
+	});
+
+	it('is null for a pair the entry does not have', () => {
+		expect(readingContrastFor(SAKERU, '避ける', 'はける')).toBeNull();
+		expect(readingContrastFor(SAKERU, '逃げる', 'さける')).toBeNull();
 	});
 });
 

@@ -55,7 +55,11 @@
 		</nav>
 	{/if}
 
-	{#if title}<p class="subtitle">{title}</p>{/if}
+	{#if page === 'compare' && card.type === 'word' && card.readingContrast}
+		<p class="subtitle">Compare with <JaText text={card.readingContrast.reading} /></p>
+	{:else if title}
+		<p class="subtitle">{title}</p>
+	{/if}
 
 	{#if page === 'main'}
 		<p class="tp-rule">{card.rule}</p>
@@ -78,6 +82,8 @@
 	{:else if page === 'moreSenses' && card.type === 'word'}
 		{@render senses(card.senses.slice(SENSES_ON_MAIN_PAGE), SENSES_ON_MAIN_PAGE + 1)}
 		{@render lessCommon(card.lessCommonSenses)}
+	{:else if page === 'compare' && card.type === 'word' && card.readingContrast}
+		<p class="tp-rule">{card.readingContrast.note}</p>
 	{:else if page === 'forms' && card.type === 'word'}
 		<ul class="tp-forms">
 			{#each card.forms as entry (entry)}

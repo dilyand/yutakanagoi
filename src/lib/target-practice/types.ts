@@ -52,6 +52,12 @@ export interface WordCard {
 	 * is shown; cards stored before the senses came from the dictionary hold a model guess.
 	 */
 	lessCommonSenses: number;
+	/**
+	 * Only for a word whose dictionary entry splits its senses between two readings
+	 * (避ける: さける / よける): the other reading, as the dictionary writes it, and the
+	 * model's short note on when each is used, written from the dictionary's senses.
+	 */
+	readingContrast?: { reading: string; note: string };
 }
 
 export interface KanjiReading {

@@ -66,6 +66,18 @@ describe('validateCard — malformed cards', () => {
 		expect(problemsOf({ ...fixtureCard('word') }, 'kanji')[0]).toMatch(/expected kanji/);
 	});
 
+	it('accepts a word’s reading contrast and refuses a malformed one', () => {
+		const card = fixtureCard('word');
+		card.readingContrast = { reading: 'よける', note: 'Use よける for dodging.' };
+		expect(validateCard(card, 'word').status).toBe('ok');
+		for (const bad of ['x', { reading: 'yokeru', note: 'n' }, { reading: 'よける', note: '' }]) {
+			card.readingContrast = bad;
+			expect(problemsOf(card, 'word')).toEqual([
+				'readingContrast must have a kana reading and a note'
+			]);
+		}
+	});
+
 	it('caps a word at four senses', () => {
 		const card = fixtureCard('word') as { senses: Array<Record<string, unknown>> };
 		const extra = card.senses[0];

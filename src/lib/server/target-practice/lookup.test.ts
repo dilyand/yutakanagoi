@@ -12,8 +12,8 @@ vi.mock('./claude-call', async (importOriginal) => ({
 	callClaude: callClaudeMock
 }));
 
-const readCardSenses = vi.hoisted(() => vi.fn());
-vi.mock('./dictionary-lookup', () => ({ readCardSenses }));
+const readCardDictionary = vi.hoisted(() => vi.fn());
+vi.mock('./dictionary-lookup', () => ({ readCardDictionary }));
 
 import { UsageCapError } from './claude-call';
 import { lookupCandidates, lookupCard } from './lookup';
@@ -137,14 +137,14 @@ describe('lookupCard', () => {
 	};
 	const listed = dictionarySensesFor(card);
 
-	beforeEach(() => readCardSenses.mockResolvedValue(listed));
+	beforeEach(() => readCardDictionary.mockResolvedValue({ senses: listed, contrast: null }));
 
 	it('returns the validated card, with a larger timeout and the type-specific schema', async () => {
 		const parse = modelReturns({ result: { card: wordWireBody(card) } });
 		const result = await lookupCard(supabase, 7, confirmed);
 
 		expect(result).toEqual({ status: 'ok', card });
-		expect(readCardSenses).toHaveBeenCalledWith(supabase, 1262530, '厳しい', 'きびしい');
+		expect(readCardDictionary).toHaveBeenCalledWith(supabase, 1262530, '厳しい', 'きびしい');
 		expect(parse.mock.calls[0][0].messages[0].content).toContain(
 			`1. [adj-i] ${card.senses[0].gloss}`
 		);
@@ -152,6 +152,32 @@ describe('lookupCard', () => {
 			expect.objectContaining({ kind: 'lookup', timeoutMs: 25_000 })
 		);
 		expect(parse.mock.calls[0][0].max_tokens).toBe(2048);
+	});
+
+	it('asks for, and keeps, a comparison with the other reading when the dictionary has one', async () => {
+		const contrast = { reading: 'よける', shared: [true, false, false], otherOnly: [listed[0]] };
+		readCardDictionary.mockResolvedValue({ senses: listed, contrast });
+		const note = 'さける is for avoiding a situation; よける is for dodging something.';
+		const parse = modelReturns({
+			result: { card: { ...wordWireBody(card), readingContrast: note } }
+		});
+		const result = await lookupCard(supabase, 7, confirmed);
+
+		expect(result).toMatchObject({
+			status: 'ok',
+			card: { readingContrast: { reading: 'よける', note } }
+		});
+		const args = parse.mock.calls[0][0];
+		expect(args.system).toContain('"readingContrast": this word has a second reading, よける');
+		expect(args.messages[0].content).toContain('Senses only the other reading, よける, has:');
+	});
+
+	it('leaves the comparison out when the dictionary has none, whatever the model wrote', async () => {
+		const parse = modelReturns({
+			result: { card: { ...wordWireBody(card), readingContrast: 'They differ a lot.' } }
+		});
+		expect(await lookupCard(supabase, 7, confirmed)).toEqual({ status: 'ok', card });
+		expect(parse.mock.calls[0][0].system).toContain('Leave "readingContrast" out.');
 	});
 
 	it('returns a rejection with the suggested type', async () => {
@@ -199,7 +225,7 @@ describe('lookupCard', () => {
 	});
 
 	it('refuses a Word that does not match the dictionary, before any model call', async () => {
-		readCardSenses.mockResolvedValue(null);
+		readCardDictionary.mockResolvedValue(null);
 		await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) => isHttpError(e, 400));
 		expect(callClaudeMock).not.toHaveBeenCalled();
 		expect(logError).toHaveBeenCalledWith(
@@ -212,7 +238,7 @@ describe('lookupCard', () => {
 	it('does not read the dictionary for other types', async () => {
 		modelReturns({ result: { reason: 'No.', suggestedType: 'none' } });
 		await lookupCard(supabase, 7, { type: 'grammar', target: '〜かどうか' });
-		expect(readCardSenses).not.toHaveBeenCalled();
+		expect(readCardDictionary).not.toHaveBeenCalled();
 	});
 
 	it('turns a usage cap into a limit outcome', async () => {

@@ -81,8 +81,8 @@ describe('structured-output schemas', () => {
 		const s = stats(CARD_RESULT_SCHEMAS[type]);
 		expect(s.sent.type).toBe('object');
 		expect(s.unions).toBe(1);
-		// Word: three of the four sense slots; Kanji: okurigana.
-		expect(s.optionals).toBe({ word: 3, kanji: 1 }[type as string] ?? 0);
+		// Word: three of the four sense slots and the reading comparison; Kanji: okurigana.
+		expect(s.optionals).toBe({ word: 4, kanji: 1 }[type as string] ?? 0);
 		expect(s.lostConstraints).toEqual([]);
 	});
 
@@ -121,6 +121,16 @@ describe('card schemas vs the Appendix A fixtures', () => {
 		expect(sent.indexOf('"senseNumbers"')).toBeLessThan(sent.indexOf('"example"'));
 		expect(sent).not.toContain('"gloss"');
 		expect(sent).not.toContain('"lessCommonSenses"');
+	});
+
+	it('lets a Word carry an optional reading comparison', () => {
+		const card = wordKibishii.card as WordCard;
+		const sent = JSON.stringify(zodOutputFormat(CARD_RESULT_SCHEMAS.word as never).schema);
+		expect(sent).toContain('"readingContrast"');
+		const parsed = CARD_RESULT_SCHEMAS.word.parse({
+			result: { card: { ...wordWireBody(card), readingContrast: 'A note.' } }
+		});
+		expect(toModelCardResult(parsed)).toMatchObject({ card: { readingContrast: 'A note.' } });
 	});
 
 	it('has room for four Word senses and no fifth', () => {

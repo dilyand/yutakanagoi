@@ -308,6 +308,41 @@ describe('checkCardResult', () => {
 		expect(checked.status === 'ok' && checked.card.modelSentences).toEqual(sentences.slice(0, 4));
 	});
 
+	describe('a Word’s comparison with its other reading', () => {
+		const contrast = { reading: 'よける', shared: [], otherOnly: [] };
+		const withNote = (readingContrast: unknown, offered: boolean) => {
+			const { card } = wordKibishii;
+			const result = asModelResult(card) as { ok: true; card: Record<string, unknown> };
+			result.card.readingContrast = readingContrast;
+			const checked = checkCardResult(
+				result,
+				confirmedFor(card),
+				listedFor(card),
+				offered ? contrast : null
+			);
+			return checked.status === 'ok' && checked.card.type === 'word' ? checked.card : null;
+		};
+
+		it('keeps a usable note with the dictionary’s reading, trimmed', () => {
+			expect(withNote('  さける: a situation. よける: a thing.  ', true)?.readingContrast).toEqual({
+				reading: 'よける',
+				note: 'さける: a situation. よける: a thing.'
+			});
+		});
+
+		it('drops one the dictionary did not offer', () => {
+			expect(withNote('They differ.', false)?.readingContrast).toBeUndefined();
+		});
+
+		it('drops a missing, non-English or overlong note without failing the card', () => {
+			for (const note of [undefined, '', '   ', 42, 'さけるとよける', 'x'.repeat(241)]) {
+				const card = withNote(note, true);
+				expect(card).not.toBeNull();
+				expect(card?.readingContrast).toBeUndefined();
+			}
+		});
+	});
+
 	it('refuses a Word card citing a sense that is not listed', () => {
 		expect(wordWith([pick(6)], listed)).toEqual({
 			status: 'invalid',
