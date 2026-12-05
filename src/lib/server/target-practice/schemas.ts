@@ -67,11 +67,12 @@ const WordBody = z.object({
 		third: cardSense().optional(),
 		fourth: cardSense().optional()
 	}),
-	forms: z.array(z.string()),
-	// Only asked for when the dictionary splits the senses between two readings; the
-	// server drops it otherwise (lookup.ts checkCardResult).
-	readingContrast: z.string().optional()
+	forms: z.array(z.string())
 });
+
+// Asked for when the dictionary splits the word's senses between two readings.
+// Required here: as an optional field the model left it out on both live cards.
+const WordComparedBody = WordBody.extend({ readingContrast: z.string() });
 
 const KanjiBody = z.object({
 	rule: z.string(),
@@ -141,8 +142,11 @@ export const CARD_RESULT_SCHEMAS = {
 	contrast: cardResultSchema(ContrastBody)
 } as const satisfies Record<TargetType, z.ZodType>;
 
-export function cardResultSchemaFor(type: TargetType) {
-	return CARD_RESULT_SCHEMAS[type];
+const WORD_COMPARED_SCHEMA = cardResultSchema(WordComparedBody);
+
+/** `compareReadings`: a Word whose card also compares it with its other reading. */
+export function cardResultSchemaFor(type: TargetType, compareReadings = false) {
+	return type === 'word' && compareReadings ? WORD_COMPARED_SCHEMA : CARD_RESULT_SCHEMAS[type];
 }
 
 /** A Word's sense slots become the list they stand for, in slot order; other cards pass through. */

@@ -335,7 +335,7 @@ describe('checkCardResult', () => {
 		});
 
 		it('drops a missing, non-English or overlong note without failing the card', () => {
-			for (const note of [undefined, '', '   ', 42, 'さけるとよける', 'x'.repeat(241)]) {
+			for (const note of [undefined, '', '   ', 42, 'さけるとよける', 'x'.repeat(301)]) {
 				const card = withNote(note, true);
 				expect(card).not.toBeNull();
 				expect(card?.readingContrast).toBeUndefined();

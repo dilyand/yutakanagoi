@@ -177,7 +177,7 @@ describe('lookupCard', () => {
 			result: { card: { ...wordWireBody(card), readingContrast: 'They differ a lot.' } }
 		});
 		expect(await lookupCard(supabase, 7, confirmed)).toEqual({ status: 'ok', card });
-		expect(parse.mock.calls[0][0].system).toContain('Leave "readingContrast" out.');
+		expect(parse.mock.calls[0][0].system).not.toContain('readingContrast');
 	});
 
 	it('returns a rejection with the suggested type', async () => {

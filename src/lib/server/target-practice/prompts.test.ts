@@ -113,12 +113,11 @@ describe('Word card reading contrast', () => {
 		expect(system).toContain('"readingContrast": this word has a second reading, よける');
 		expect(system).toContain('on when さける is used and when よける is');
 		expect(system).toContain('from those lists alone');
-		expect(system).not.toContain('Leave "readingContrast" out.');
 	});
 
-	it('tells the model to leave the field out when there is no other reading to compare', () => {
+	it('says nothing of it when there is no other reading to compare', () => {
 		const { system, user } = cardPrompt(confirmed, senses);
-		expect(system).toContain('Leave "readingContrast" out.');
+		expect(system).not.toContain('readingContrast');
 		expect(user).not.toContain('Senses only the other reading');
 		expect(user).not.toContain('this reading only');
 	});

@@ -213,7 +213,7 @@ export function cardPrompt(
 			? CARD_FIELDS[type]
 			: compare
 				? `${CARD_FIELDS.word} ${contrastInstruction(confirmed.reading!, contrast.reading)}`
-				: `${CARD_FIELDS.word} Leave "readingContrast" out.`;
+				: CARD_FIELDS.word;
 
 	return {
 		system: `${CARD_COMMON} ${CARD_DECLINE[type]} ${fields} ${NO_ROMAJI_NOTE} ${UNTRUSTED_INPUT_NOTE}`,

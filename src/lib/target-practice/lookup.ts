@@ -16,8 +16,8 @@ import type { Card, TargetType, WordSense } from './types';
 
 export const MAX_CANDIDATES = 4;
 export const MAX_GLOSS_LENGTH = 100;
-/** The model is asked for 200; this is the most a card keeps. */
-export const MAX_CONTRAST_NOTE_LENGTH = 240;
+/** The model is asked for 200 and wrote 227 on the first live card; this is the most a card keeps. */
+export const MAX_CONTRAST_NOTE_LENGTH = 300;
 
 // --- Candidates ----------------------------------------------------------
 

@@ -112,7 +112,7 @@ export async function lookupCard(
 ): Promise<CardResponse> {
 	const dictionary = confirmed.type === 'word' ? await wordDictionary(supabase, confirmed) : null;
 	const { system, user } = cardPrompt(confirmed, dictionary?.senses, dictionary?.contrast);
-	const schema = cardResultSchemaFor(confirmed.type);
+	const schema = cardResultSchemaFor(confirmed.type, Boolean(dictionary?.contrast));
 
 	let checked: CardCheck;
 	try {
