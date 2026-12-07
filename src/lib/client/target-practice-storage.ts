@@ -1,5 +1,5 @@
 import { isResumable, parseSnapshot, toSnapshot } from '$lib/target-practice/snapshot';
-import type { SessionState } from '$lib/target-practice/session';
+import type { StoredSession } from '$lib/target-practice/snapshot';
 
 /**
  * localStorage access for the session snapshot (design doc §8). localStorage,
@@ -11,7 +11,7 @@ import type { SessionState } from '$lib/target-practice/session';
 const PREFIX = 'yutakanagoi:target-practice:session:';
 const keyFor = (userId: number) => `${PREFIX}${userId}`;
 
-export function saveSnapshot(state: SessionState, userId: number): void {
+export function saveSnapshot(state: StoredSession, userId: number): void {
 	try {
 		localStorage.setItem(keyFor(userId), toSnapshot(state, userId));
 	} catch {
@@ -20,7 +20,7 @@ export function saveSnapshot(state: SessionState, userId: number): void {
 }
 
 /** The learner's resumable session, if one is stored and still fresh; stale or broken entries are removed. */
-export function loadSnapshot(userId: number): SessionState | null {
+export function loadSnapshot(userId: number): StoredSession | null {
 	try {
 		const state = parseSnapshot(localStorage.getItem(keyFor(userId)), userId);
 		if (state && isResumable(state)) return state;

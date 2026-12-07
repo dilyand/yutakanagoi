@@ -6,7 +6,8 @@
 		generate,
 		grade,
 		lookupCandidates,
-		lookupCard
+		lookupCard,
+		wordReading
 	} from '$lib/client/target-practice-client';
 	import { clearSnapshot, loadSnapshot, saveSnapshot } from '$lib/client/target-practice-storage';
 	import CandidatePicker from '$lib/components/target-practice/CandidatePicker.svelte';
@@ -16,6 +17,8 @@
 	import TargetInput from '$lib/components/target-practice/TargetInput.svelte';
 	import TypePicker from '$lib/components/target-practice/TypePicker.svelte';
 	import WrapUp from '$lib/components/target-practice/WrapUp.svelte';
+	import WordSessionView from '$lib/components/target-practice/word/WordSession.svelte';
+	import WordWrapUp from '$lib/components/target-practice/word/WordWrapUp.svelte';
 	import { CARD_FLAG_REASONS } from '$lib/target-practice/flags';
 	import type { GenerationStage } from '$lib/target-practice/generation';
 	import type { GradeInput, GradeVerdict } from '$lib/target-practice/grade';
@@ -39,7 +42,21 @@
 		start
 	} from '$lib/target-practice/session';
 	import type { ResultInput, SessionState } from '$lib/target-practice/session';
+	import { isWordSession } from '$lib/target-practice/snapshot';
+	import type { StoredSession } from '$lib/target-practice/snapshot';
 	import type { Card, TargetType } from '$lib/target-practice/types';
+	import {
+		applyItems,
+		applyLoadFailure,
+		beginReload,
+		canStartWord,
+		finishWord,
+		newWordSession,
+		nextWordRound,
+		recordWordResult,
+		startWord
+	} from '$lib/target-practice/word/session';
+	import type { WordSession } from '$lib/target-practice/word/session';
 
 	let { username, userId, onExit }: { username: string; userId: number; onExit: () => void } =
 		$props();
@@ -55,8 +72,11 @@
 	// A built type the card call suggested instead ("Switch to Grammar?").
 	let switchOffer = $state<TargetType | null>(null);
 	let recents = $state<RecentTarget[]>([]);
-	let resumable = $state<SessionState | null>(null);
+	let resumable = $state<StoredSession | null>(null);
+	// At most one of these two is set: Words have their own session, the other types
+	// the phase-based one.
 	let session = $state<SessionState | null>(null);
+	let word = $state<WordSession | null>(null);
 	// Where "Back" on the card goes: a recent or resumed target never had an input screen,
 	// and a card picked from the candidates returns to that list.
 	let cardFrom: 'home' | 'input' | 'candidates' = 'input';
@@ -161,7 +181,7 @@
 			screen = 'input';
 			return;
 		}
-		begin(newSession(res.card));
+		open(res.card);
 	}
 
 	function switchType() {
@@ -175,7 +195,7 @@
 		type = recent.type;
 		cardFrom = 'home';
 		errorMessage = '';
-		begin(newSession(recent.card));
+		open(recent.card);
 	}
 
 	async function removeRecent(recent: RecentTarget) {
@@ -187,11 +207,18 @@
 		}
 	}
 
+	/** Shows a card and starts preparing its practice. */
+	function open(card: Card) {
+		if (card.type === 'word') beginWord(newWordSession(card));
+		else begin(newSession(card));
+	}
+
 	// --- Session ----------------------------------------------------------
 
 	/** Starts a fresh session on the card screen and fires both generation stages at once. */
 	function begin(fresh: SessionState) {
 		generationToken += 1;
+		word = null;
 		session = fresh;
 		persist();
 		screen = 'card';
@@ -258,21 +285,71 @@
 	function backFromCard() {
 		generationToken += 1;
 		session = null;
+		word = null;
 		clearSnapshot(userId);
 		errorMessage = '';
 		screen = cardFrom;
 	}
 
 	function anotherRound() {
-		if (session) begin(nextRound(session));
+		if (word) beginWord(nextWordRound(word));
+		else if (session) begin(nextRound(session));
 	}
 
 	function newTarget() {
 		generationToken += 1;
 		session = null;
+		word = null;
 		clearSnapshot(userId);
 		screen = 'home';
 		void refreshRecents();
+	}
+
+	// --- Word session -----------------------------------------------------
+
+	function beginWord(fresh: WordSession) {
+		generationToken += 1;
+		session = null;
+		word = fresh;
+		screen = 'card';
+		updateWord((s) => s);
+		void loadWord();
+	}
+
+	async function loadWord() {
+		const token = generationToken;
+		const current = word;
+		if (!current) return;
+		let apply: (s: WordSession) => WordSession;
+		try {
+			const set = await wordReading(current.card, current.seenForms);
+			apply = (s) => applyItems(s, set);
+		} catch (e) {
+			const message = e instanceof Error ? e.message : 'Something went wrong.';
+			apply = (s) => applyLoadFailure(s, message);
+		}
+		if (token === generationToken) updateWord(apply);
+	}
+
+	function updateWord(fn: (s: WordSession) => WordSession) {
+		if (!word) return;
+		word = fn(word);
+		if (word.at === 'done') {
+			clearSnapshot(userId);
+			if (screen === 'session') screen = 'wrapup';
+		} else {
+			saveSnapshot(word, userId);
+		}
+	}
+
+	function retryWord() {
+		updateWord(beginReload);
+		void loadWord();
+	}
+
+	function startWordSession() {
+		updateWord(startWord);
+		screen = 'session';
 	}
 
 	// --- Resume -----------------------------------------------------------
@@ -282,6 +359,16 @@
 		if (!saved) return;
 		resumable = null;
 		generationToken += 1;
+		type = saved.card.type;
+		cardFrom = 'home';
+		screen = saved.at === 'not_started' ? 'card' : 'session';
+		if (isWordSession(saved)) {
+			session = null;
+			word = saved;
+			if (saved.load === 'pending') void loadWord();
+			return;
+		}
+		word = null;
 		// A request that was in flight when the page went away is gone: re-fire it as a
 		// retry (no new session counted) and let the stage's own retry flag start over.
 		session = {
@@ -289,9 +376,6 @@
 			stage1: { ...saved.stage1, retrying: false },
 			stage2: { ...saved.stage2, retrying: false }
 		};
-		type = saved.card.type;
-		cardFrom = 'home';
-		screen = saved.at === 'not_started' ? 'card' : 'session';
 		for (const stage of [1, 2] as const) {
 			if ((stage === 1 ? saved.stage1 : saved.stage2).status === 'pending') {
 				void runStage(stage, true);
@@ -319,7 +403,7 @@
 		}
 	}
 
-	let card = $derived<Card | null>(session?.card ?? null);
+	let card = $derived<Card | null>(word?.card ?? session?.card ?? null);
 	let cardBlocked = $derived(
 		session !== null && (session.stage1.blocked || retryAction(session, 1) === 'manual')
 	);
@@ -373,12 +457,23 @@
 			screen = 'input';
 		}}
 	/>
-{:else if screen === 'card' && session && card}
+{:else if screen === 'card' && card}
 	<TargetCard {card} />
 	<div class="card">
-		{#if canStart(session)}
+		{#if word}
+			{#if canStartWord(word)}
+				<button class="button-primary" onclick={startWordSession}>Start</button>
+			{:else if word.load === 'failed'}
+				<p class="error">{word.message || "Couldn't prepare the practice."}</p>
+				<button class="button-primary" onclick={retryWord}>Retry</button>
+			{:else if word.load === 'ready'}
+				<p>Nothing to practise for this word yet.</p>
+			{:else}
+				<p><span class="spinner" aria-hidden="true"></span>Preparing your practice…</p>
+			{/if}
+		{:else if session && canStart(session)}
 			<button class="button-primary" onclick={startSession}>Start</button>
-		{:else if cardBlocked}
+		{:else if session && cardBlocked}
 			<p class="error">{session.stage1.message || "Couldn't prepare the practice."}</p>
 			{#if !session.stage1.blocked}
 				<button class="button-primary" onclick={() => retryStage(1)}>Retry</button>
@@ -394,6 +489,14 @@
 		/>
 		<p class="cancel"><button onclick={backFromCard}>Back</button></p>
 	</div>
+{:else if screen === 'session' && word}
+	<WordSessionView
+		session={word}
+		onResult={(r) => updateWord((s) => recordWordResult(s, r))}
+		onFinish={() => updateWord(finishWord)}
+	/>
+{:else if screen === 'wrapup' && word}
+	<WordWrapUp session={word} onAnotherRound={anotherRound} onNewTarget={newTarget} />
 {:else if screen === 'session' && session}
 	<SessionRunner
 		{session}

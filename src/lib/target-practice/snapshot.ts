@@ -1,9 +1,11 @@
 import { validateCard } from './validate-card';
 import { TARGET_TYPES } from './types';
 import type { SessionState } from './session';
+import type { WordSession } from './word/session';
 
 /**
- * Serializing a session to / from localStorage (design doc §8). Pure: the
+ * Serializing a session to / from localStorage (design doc §8): the phase-based
+ * session, or the Word session (`kind: 'word'`). One is stored at a time. Pure: the
  * storage access itself lives in the client, wrapped in try/catch. A snapshot
  * that is stale, from another version, for another user, or malformed is
  * simply not offered.
@@ -13,14 +15,20 @@ export const SNAPSHOT_VERSION = 1;
 /** How long a session stays resumable. */
 export const SNAPSHOT_TTL_MS = 3 * 60 * 60 * 1000;
 
+export type StoredSession = SessionState | WordSession;
+
+export function isWordSession(state: StoredSession): state is WordSession {
+	return 'kind' in state && state.kind === 'word';
+}
+
 export interface Snapshot {
 	v: typeof SNAPSHOT_VERSION;
 	userId: number;
 	savedAt: number;
-	state: SessionState;
+	state: StoredSession;
 }
 
-export function toSnapshot(state: SessionState, userId: number, now = Date.now()): string {
+export function toSnapshot(state: StoredSession, userId: number, now = Date.now()): string {
 	const snapshot: Snapshot = { v: SNAPSHOT_VERSION, userId, savedAt: now, state };
 	return JSON.stringify(snapshot);
 }
@@ -39,7 +47,7 @@ export function parseSnapshot(
 	raw: string | null,
 	userId: number,
 	now = Date.now()
-): SessionState | null {
+): StoredSession | null {
 	if (!raw) return null;
 	let parsed: unknown;
 	try {
@@ -56,6 +64,17 @@ export function parseSnapshot(
 	const type = TARGET_TYPES.find((t) => t === cardType);
 	if (!type || validateCard(state.card, type).status !== 'ok') return null;
 
+	if (state.kind === 'word') {
+		if (type !== 'word') return null;
+		for (const key of ['items', 'spares', 'queue', 'results', 'seenForms'] as const) {
+			if (!Array.isArray(state[key])) return null;
+		}
+		if (typeof state.pos !== 'number') return null;
+		return state as unknown as WordSession;
+	}
+	// A Word saved by the phase-based session it replaced cannot be continued.
+	if (type === 'word') return null;
+
 	for (const key of ['stage1', 'stage2'] as const) {
 		const slot = state[key];
 		if (!isRec(slot) || !Array.isArray(slot.items) || !Array.isArray(slot.failedPhases))
@@ -68,6 +87,6 @@ export function parseSnapshot(
 }
 
 /** A session worth offering to resume: it has started, or is waiting on its stages. */
-export function isResumable(state: SessionState): boolean {
+export function isResumable(state: StoredSession): boolean {
 	return state.at !== 'done';
 }

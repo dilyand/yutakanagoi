@@ -3,7 +3,8 @@ import type { FlagRequest } from '$lib/target-practice/flags';
 import type { GenerateResponse, GenerationStage } from '$lib/target-practice/generation';
 import type { GradeInput, GradeResponse } from '$lib/target-practice/grade';
 import type { CandidatesResponse, CardResponse, RecentTarget } from '$lib/target-practice/lookup';
-import type { Card, TargetType } from '$lib/target-practice/types';
+import type { Card, TargetType, WordCard } from '$lib/target-practice/types';
+import type { ReadingSet } from '$lib/target-practice/word/reading-items';
 
 /**
  * Typed wrappers over the /api/target routes (design doc §11). A usage-cap or
@@ -46,6 +47,11 @@ export function generate(body: {
 
 export function grade(type: TargetType, card: Card, items: GradeInput[]): Promise<GradeResponse> {
 	return apiPost('/api/target/grade', { type, card, items });
+}
+
+/** The Word session's reading items: built from the dictionary, no model call. */
+export function wordReading(card: WordCard, avoid: string[]): Promise<ReadingSet> {
+	return apiPost('/api/target/word/reading', { card, avoid });
 }
 
 export function sendFlag(flag: FlagRequest): Promise<{ ok: true }> {
