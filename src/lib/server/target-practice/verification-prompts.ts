@@ -1,7 +1,8 @@
 import { NO_ROMAJI_NOTE, UNTRUSTED_INPUT_NOTE, tagUntrusted } from '$lib/server/claude-shared';
+import { splitsCorrection } from '$lib/target-practice/grade';
 import type { GradeInput, GradeVerdict } from '$lib/target-practice/grade';
 import type { Card, McItem } from '$lib/target-practice/types';
-import { renderGradeItem } from './grade-prompts';
+import { SPLIT_RULES, TILES_RULES, renderGradeItem } from './grade-prompts';
 
 /**
  * Prompts for the two verification passes (see target-practice/verification.ts).
@@ -66,26 +67,21 @@ const REVIEW_RULES =
 	'sentence on why it works; if not, state the real error and give the corrected Japanese. Comment ' +
 	'only on words the learner actually wrote, and never call a word redundant or odd.';
 
-// The learner has another try, so a rejection must not hand them the answer.
-const HIDE_ANSWER =
-	'Items marked "Do not reveal the answer": the learner gets another try. In your feedback say what ' +
-	'is wrong, but do NOT write the corrected Japanese or the accepted answer.';
-
 export function reviewPrompt(
 	card: Card,
 	rejected: { input: GradeInput; first: GradeVerdict }[]
 ): { system: string; user: string } {
-	const hidden = (input: GradeInput) => input.mode === 'typed' && input.hideAnswer === true;
 	const rendered = rejected.map(
 		({ input, first }, i) =>
-			`${renderGradeItem(input, i)}\nFirst grader: REJECTED. Its reason: ${first.feedback}` +
-			(hidden(input) ? '\nDo not reveal the answer.' : '')
+			`${renderGradeItem(input, i)}\nFirst grader: REJECTED. Its reason: ${first.feedback}`
 	);
+	const modes = new Set(rejected.map((r) => r.input.mode));
 	return {
 		system: [
 			REVIEW_ROLE,
 			REVIEW_RULES,
-			...(rejected.some((r) => hidden(r.input)) ? [HIDE_ANSWER] : []),
+			...(modes.has('tiles') ? [TILES_RULES] : []),
+			...(rejected.some((r) => splitsCorrection(r.input)) ? [SPLIT_RULES] : []),
 			NO_ROMAJI_NOTE,
 			UNTRUSTED_INPUT_NOTE
 		].join('\n\n'),

@@ -1,12 +1,13 @@
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { REVIEW_EFFORT, REVIEW_MODEL, REVIEW_THINKING } from '$lib/server/claude-shared';
+import { splitsCorrection } from '$lib/target-practice/grade';
 import type { GradeInput, GradeVerdict } from '$lib/target-practice/grade';
 import { checkReviewResults } from '$lib/target-practice/verification';
 import type { ReviewVerdict } from '$lib/target-practice/verification';
 import type { Card } from '$lib/target-practice/types';
 import { callClaude } from './claude-call';
-import { ReviewResult } from './schemas';
+import { ReviewResult, SplitReviewResult } from './schemas';
 import { reviewPrompt } from './verification-prompts';
 
 const MAX_TOKENS_PER_ITEM = 250;
@@ -29,6 +30,7 @@ export async function reviewRejections(
 ): Promise<(ReviewVerdict | null)[]> {
 	if (rejected.length === 0) return [];
 	const { system, user } = reviewPrompt(card, rejected);
+	const schema = rejected.some((r) => splitsCorrection(r.input)) ? SplitReviewResult : ReviewResult;
 	const response = await callClaude({
 		supabase,
 		userId,
@@ -40,7 +42,7 @@ export async function reviewRejections(
 				model: REVIEW_MODEL,
 				max_tokens: BASE_MAX_TOKENS + MAX_TOKENS_PER_ITEM * rejected.length,
 				thinking: REVIEW_THINKING,
-				output_config: { effort: REVIEW_EFFORT, format: zodOutputFormat(ReviewResult) },
+				output_config: { effort: REVIEW_EFFORT, format: zodOutputFormat(schema) },
 				system,
 				messages: [{ role: 'user', content: user }]
 			})

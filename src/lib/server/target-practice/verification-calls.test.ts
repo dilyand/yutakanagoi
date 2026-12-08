@@ -80,18 +80,34 @@ describe('reviewPrompt', () => {
 		expect(system).toContain('INDEPENDENTLY');
 		expect(user).toContain('First grader: REJECTED. Its reason: It is redundant.');
 		expect(user).toContain("Learner's answer: 答え");
-		expect(system).not.toContain('do NOT write the corrected Japanese');
+		expect(system).not.toContain('without giving the answer away');
 	});
 
-	it('keeps the answer back when another try follows', () => {
+	it('keeps the correction apart when another try follows', () => {
 		const { system, user } = reviewPrompt(card, [
 			{
-				input: { ...typedInput, mode: 'typed', hideAnswer: true } as typeof typedInput,
+				input: { ...typedInput, mode: 'typed', splitCorrection: true } as typeof typedInput,
 				first: { correct: false, feedback: 'x' }
 			}
 		]);
-		expect(system).toContain('do NOT write the corrected Japanese');
-		expect(user).toContain('Do not reveal the answer.');
+		expect(system).toContain('without giving the answer away');
+		expect(user).toContain('Keep the correction apart.');
+	});
+
+	it('shows a tiles answer with the original and its meaning', () => {
+		const { system, user } = reviewPrompt(card, [
+			{
+				input: {
+					mode: 'tiles',
+					sentence: '父は厳しい。',
+					english: 'Dad is strict.',
+					learnerAnswer: '厳しい父は'
+				},
+				first: { correct: false, feedback: 'x' }
+			}
+		]);
+		expect(system).toContain('TILES items');
+		expect(user).toContain('Its meaning: Dad is strict.');
 	});
 });
 

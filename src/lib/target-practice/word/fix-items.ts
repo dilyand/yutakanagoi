@@ -86,13 +86,13 @@ const MAX_CHUNKS = 10;
 /** With fewer, finding the broken part is close to a guess. */
 const MIN_CHUNKS = 3;
 /** What may share the broken part with the form: nothing that makes it another form. */
-const TAIL = /^(?:よね|よ|ね|から|ので|けど|のに|が|し)?[。、！？!?…]*$/;
+export const TAIL = /^(?:よね|よ|ね|から|ので|けど|のに|が|し)?[。、！？!?…]*$/;
 const PUNCTUATION = /^[。、！？!?…]*$/;
 
 const join = (chunks: Chunk[], key: keyof Chunk) => chunks.map((c) => c[key]).join('');
 
 /** A part that is only punctuation is not something to tap: it joins the one before. */
-function withoutLoosePunctuation(chunks: Chunk[]): Chunk[] {
+export function withoutLoosePunctuation(chunks: Chunk[]): Chunk[] {
 	return chunks.reduce<Chunk[]>((out, c) => {
 		const last = out.at(-1);
 		if (last && PUNCTUATION.test(c.text)) {
@@ -103,7 +103,7 @@ function withoutLoosePunctuation(chunks: Chunk[]): Chunk[] {
 }
 
 /** The chunks with those the form spans merged into one, and which one that is. */
-function isolate(chunks: Chunk[], form: string): { chunks: Chunk[]; at: number } | null {
+export function isolate(chunks: Chunk[], form: string): { chunks: Chunk[]; at: number } | null {
 	const sentence = join(chunks, 'text');
 	const start = sentence.indexOf(form);
 	if (start < 0 || sentence.indexOf(form, start + 1) >= 0) return null;
@@ -250,6 +250,6 @@ export function fixGradeInput(item: FixItem, learnerAnswer: string): GradeInput 
 		answer: item.key.text,
 		accepted: [item.key.text, item.key.kana],
 		learnerAnswer,
-		hideAnswer: true
+		splitCorrection: true
 	};
 }

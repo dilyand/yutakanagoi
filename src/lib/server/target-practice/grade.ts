@@ -5,7 +5,7 @@ import { error } from '@sveltejs/kit';
 import { ZodError } from 'zod';
 import { GRADING_MODEL } from '$lib/server/claude-shared';
 import { logError } from '$lib/server/logger';
-import { checkGradeResults } from '$lib/target-practice/grade';
+import { checkGradeResults, splitsCorrection } from '$lib/target-practice/grade';
 import { applyReviews, rejectedIndices } from '$lib/target-practice/verification';
 import type { GradeInput, GradeResponse, GradeVerdict } from '$lib/target-practice/grade';
 import type { Card } from '$lib/target-practice/types';
@@ -13,7 +13,7 @@ import { UsageCapError, callClaude } from './claude-call';
 import { gradePrompt } from './grade-prompts';
 import { limitOutcome } from './limit-outcome';
 import { reviewRejections } from './review';
-import { GradeResult } from './schemas';
+import { GradeResult, SplitGradeResult } from './schemas';
 
 /**
  * Fallback and Use-phase grading (design doc §7). Judgment, so GRADING_MODEL
@@ -83,6 +83,7 @@ export async function gradeAnswers(
 	inputs: GradeInput[]
 ): Promise<GradeResponse> {
 	const { system, user } = gradePrompt(card, inputs);
+	const schema = inputs.some(splitsCorrection) ? SplitGradeResult : GradeResult;
 	try {
 		const response = await callClaude({
 			supabase,
@@ -94,7 +95,7 @@ export async function gradeAnswers(
 					model: GRADING_MODEL,
 					max_tokens: BASE_MAX_TOKENS + MAX_TOKENS_PER_ITEM * inputs.length,
 					thinking: { type: 'disabled' },
-					output_config: { format: zodOutputFormat(GradeResult) },
+					output_config: { format: zodOutputFormat(schema) },
 					system,
 					messages: [{ role: 'user', content: user }]
 				})

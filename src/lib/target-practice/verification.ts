@@ -1,5 +1,5 @@
 import type { GradeVerdict } from './grade';
-import { MAX_FEEDBACK_LENGTH } from './grade';
+import { MAX_FEEDBACK_LENGTH, correctionOf } from './grade';
 import type { Item, McItem } from './types';
 
 /**
@@ -61,6 +61,7 @@ export interface ReviewVerdict {
 	acceptable: boolean;
 	/** One or two sentences for the learner. */
 	feedback: string;
+	correction?: string;
 }
 
 /** The model's review results → exactly `count` entries, null where unusable. */
@@ -72,10 +73,10 @@ export function checkReviewResults(raw: unknown, count: number): (ReviewVerdict 
 	return Array.from({ length: count }, (_, i) => {
 		const entry = list[i];
 		if (typeof entry !== 'object' || entry === null) return null;
-		const { acceptable, feedback } = entry as Record<string, unknown>;
+		const { acceptable, feedback, correction } = entry as Record<string, unknown>;
 		if (typeof acceptable !== 'boolean' || typeof feedback !== 'string') return null;
 		const text = feedback.trim().slice(0, MAX_FEEDBACK_LENGTH);
-		return text === '' ? null : { acceptable, feedback: text };
+		return text === '' ? null : { acceptable, feedback: text, ...correctionOf(correction) };
 	});
 }
 
@@ -98,7 +99,13 @@ export function applyReviews(
 		const first = verdicts[index];
 		const review = reviews[n];
 		if (!first || first.correct || !review) return;
-		out[index] = { correct: review.acceptable, feedback: review.feedback };
+		// A kept rejection without a correction of its own keeps the first one's.
+		const correction = review.acceptable ? undefined : (review.correction ?? first.correction);
+		out[index] = {
+			correct: review.acceptable,
+			feedback: review.feedback,
+			...(correction ? { correction } : {})
+		};
 		if (review.acceptable) overturned.push(index);
 	});
 	return { verdicts: out, overturned };

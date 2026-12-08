@@ -20,8 +20,15 @@ export type GradeInput =
 			answer: string;
 			accepted: string[];
 			learnerAnswer: string;
-			/** A second try follows: a rejection must say what is wrong, not what is right. */
-			hideAnswer?: boolean;
+			/** A second try follows: the feedback says what is wrong, the correction comes apart. */
+			splitCorrection?: boolean;
+	  }
+	| {
+			/** Tiles in an order no list has: does it mean what the original means? */
+			mode: 'tiles';
+			sentence: string;
+			english: string;
+			learnerAnswer: string;
 	  }
 	| {
 			/** A Use-phase item: does the learner's reply do the task, using the target well? */
@@ -37,6 +44,18 @@ export interface GradeVerdict {
 	correct: boolean;
 	/** One or two sentences for the learner, in English. */
 	feedback: string;
+	/** The learner's sentence put right, when it was asked for apart from the feedback. */
+	correction?: string;
+}
+
+/** Whether the feedback must leave the answer out, because the learner may try again. */
+export function splitsCorrection(input: GradeInput): boolean {
+	return input.mode === 'tiles' || (input.mode === 'typed' && input.splitCorrection === true);
+}
+
+export function correctionOf(raw: unknown): { correction?: string } {
+	const text = typeof raw === 'string' ? raw.trim().slice(0, MAX_FEEDBACK_LENGTH) : '';
+	return text === '' ? {} : { correction: text };
 }
 
 export interface GradeOk {
@@ -90,9 +109,9 @@ export function checkGradeResults(raw: unknown, count: number): (GradeVerdict | 
 	return Array.from({ length: count }, (_, i) => {
 		const entry = list[i];
 		if (typeof entry !== 'object' || entry === null) return null;
-		const { correct, feedback } = entry as Record<string, unknown>;
+		const { correct, feedback, correction } = entry as Record<string, unknown>;
 		if (typeof correct !== 'boolean' || typeof feedback !== 'string') return null;
 		const text = feedback.trim().slice(0, MAX_FEEDBACK_LENGTH);
-		return text === '' ? null : { correct, feedback: text };
+		return text === '' ? null : { correct, feedback: text, ...correctionOf(correction) };
 	});
 }

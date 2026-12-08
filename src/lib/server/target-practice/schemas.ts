@@ -530,6 +530,16 @@ export const GradeResult = z.object({
 	)
 });
 
+const correction = () =>
+	text().describe(
+		"the learner's sentence, minimally corrected, in Japanese; empty when it is acceptable"
+	);
+
+/** For answers whose correction is kept apart from the feedback. */
+export const SplitGradeResult = z.object({
+	results: z.array(GradeResult.shape.results.element.extend({ correction: correction() }))
+});
+
 // --- Verification passes ----------------------------------------------------
 
 /** Contrast verification: one result per item asked about. */
@@ -559,4 +569,8 @@ export const ReviewResult = z.object({
 			)
 		})
 	)
+});
+
+export const SplitReviewResult = z.object({
+	results: z.array(ReviewResult.shape.results.element.extend({ correction: correction() }))
 });

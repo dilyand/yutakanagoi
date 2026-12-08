@@ -1,4 +1,5 @@
 import { NO_ROMAJI_NOTE, UNTRUSTED_INPUT_NOTE, tagUntrusted } from '$lib/server/claude-shared';
+import { splitsCorrection } from '$lib/target-practice/grade';
 import type { GradeInput } from '$lib/target-practice/grade';
 import type { Card } from '$lib/target-practice/types';
 
@@ -53,8 +54,33 @@ const USE_RULES =
 	'target correctly is correct. Overlook small stylistic choices and typos that do not affect the ' +
 	'target. When it is not correct, say what is wrong and give a corrected version in Japanese script.';
 
+export const TILES_RULES =
+	'TILES items: the learner put given pieces of a sentence in order WITHOUT seeing the English. ' +
+	'Their sentence is correct when it is natural, grammatical Japanese that means what the original ' +
+	'means; a different natural word order is correct. When rejecting, say in one sentence what is ' +
+	'wrong with their order.';
+
+/** Shared with the second look. */
+export const SPLIT_RULES =
+	'Items marked "Keep the correction apart": the learner may get another try, so for a wrong answer ' +
+	'"feedback" is ONE sentence naming what is wrong without giving the answer away: no corrected ' +
+	'Japanese, no accepted answer, and nothing about what to remove, add, change, move or use ' +
+	'instead. The corrected sentence goes in "correction" only (empty when the answer is ' +
+	'acceptable). This replaces any other instruction about giving a correction.';
+
+export const SPLIT_MARK = 'Keep the correction apart.';
+
 /** One numbered item as the grader (and the reviewer) sees it. */
 export function renderGradeItem(input: GradeInput, i: number): string {
+	if (input.mode === 'tiles') {
+		return [
+			`Item ${i + 1} (TILES):`,
+			`Original sentence: ${input.sentence}`,
+			`Its meaning: ${input.english}`,
+			`Learner's sentence: ${input.learnerAnswer}`,
+			SPLIT_MARK
+		].join('\n');
+	}
 	const task = [
 		input.instruction && `Task: ${input.instruction}`,
 		input.sentence && `Sentence: ${input.sentence}`
@@ -67,6 +93,7 @@ export function renderGradeItem(input: GradeInput, i: number): string {
 		if (input.expected.length > 0) task.push(`Example answers: ${input.expected.join(' / ')}`);
 	}
 	task.push(`Learner's answer: ${input.learnerAnswer}`);
+	if (splitsCorrection(input)) task.push(SPLIT_MARK);
 	return `Item ${i + 1} (${input.mode.toUpperCase()}):\n${task.filter(Boolean).join('\n')}`;
 }
 
@@ -77,6 +104,8 @@ export function gradePrompt(card: Card, inputs: GradeInput[]): { system: string;
 		ANCHOR_RULES,
 		...(modes.has('typed') ? [TYPED_RULES] : []),
 		...(modes.has('use') ? [USE_RULES] : []),
+		...(modes.has('tiles') ? [TILES_RULES] : []),
+		...(inputs.some(splitsCorrection) ? [SPLIT_RULES] : []),
 		NO_ROMAJI_NOTE,
 		UNTRUSTED_INPUT_NOTE
 	].join('\n\n');

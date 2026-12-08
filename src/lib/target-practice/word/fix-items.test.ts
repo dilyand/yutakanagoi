@@ -155,7 +155,7 @@ describe('grading', () => {
 			mode: 'typed',
 			sentence: '昔の先生は厳しいでした。',
 			learnerAnswer: '厳しかった',
-			hideAnswer: true
+			splitCorrection: true
 		});
 	});
 });
