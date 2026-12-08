@@ -13,6 +13,7 @@ import {
 	nextWordRound,
 	recordWordResult,
 	startWord,
+	wordExtras,
 	wordMisses,
 	wordScore
 } from './session';
@@ -87,6 +88,7 @@ describe('playing', () => {
 		state = recordWordResult(state, wrong);
 		expect(state.at).toBe('done');
 		expect(wordScore(state)).toEqual({ correct: 0, total: 1 });
+		expect(wordExtras(state)).toEqual({ correct: 0, total: 1 });
 		expect(wordMisses(state)).toHaveLength(2);
 	});
 

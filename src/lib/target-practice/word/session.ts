@@ -128,10 +128,23 @@ export function finishWord(state: WordSession): WordSession {
 	return { ...state, at: 'done', finishedEarly: true };
 }
 
+export interface Tally {
+	correct: number;
+	total: number;
+}
+
+function tally(results: WordResult[]): Tally {
+	return { correct: results.filter((r) => r.outcome === 'correct').length, total: results.length };
+}
+
 /** Over the session's own items; comebacks are extra practice. */
-export function wordScore(state: WordSession): { correct: number; total: number } {
-	const scored = state.results.filter((r) => !r.extra);
-	return { correct: scored.filter((r) => r.outcome === 'correct').length, total: scored.length };
+export function wordScore(state: WordSession): Tally {
+	return tally(state.results.filter((r) => !r.extra));
+}
+
+/** The comebacks that were answered, reported beside the score. */
+export function wordExtras(state: WordSession): Tally {
+	return tally(state.results.filter((r) => r.extra));
 }
 
 export interface WordMiss extends WordResult {

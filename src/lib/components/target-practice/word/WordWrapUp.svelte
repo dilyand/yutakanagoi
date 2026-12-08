@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { wordMisses, wordScore } from '$lib/target-practice/word/session';
+	import { wordExtras, wordMisses, wordScore } from '$lib/target-practice/word/session';
 	import type { WordSession } from '$lib/target-practice/word/session';
 	import JaText from '../JaText.svelte';
 
-	// One total score (comebacks left out), the card's rule as the takeaway, each
+	// One total score (comebacks left out, and counted on their own line), the card's rule as the takeaway, each
 	// miss with the task, both answers and why, and where to go next.
 	let {
 		session,
@@ -16,6 +16,7 @@
 	} = $props();
 
 	let score = $derived(wordScore(session));
+	let extras = $derived(wordExtras(session));
 	let missed = $derived(wordMisses(session));
 
 	const TASKS = { type: 'Reading of', pick: 'Reading of', spell: 'Spelling of' };
@@ -27,6 +28,13 @@
 		<p class="subtitle">No items were answered.</p>
 	{:else}
 		<p>{score.correct} / {score.total} correct</p>
+	{/if}
+	{#if extras.total > 0}
+		<p class="subtitle">
+			Plus {extras.total}
+			{extras.total === 1 ? 'extra item after a miss' : 'extra items after misses'}: {extras.correct}
+			correct (not scored)
+		</p>
 	{/if}
 	<p class="tp-rule"><strong>Takeaway:</strong> {session.card.rule}</p>
 </div>
