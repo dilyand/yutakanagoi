@@ -66,16 +66,29 @@ const REVIEW_RULES =
 	'sentence on why it works; if not, state the real error and give the corrected Japanese. Comment ' +
 	'only on words the learner actually wrote, and never call a word redundant or odd.';
 
+// The learner has another try, so a rejection must not hand them the answer.
+const HIDE_ANSWER =
+	'Items marked "Do not reveal the answer": the learner gets another try. In your feedback say what ' +
+	'is wrong, but do NOT write the corrected Japanese or the accepted answer.';
+
 export function reviewPrompt(
 	card: Card,
 	rejected: { input: GradeInput; first: GradeVerdict }[]
 ): { system: string; user: string } {
+	const hidden = (input: GradeInput) => input.mode === 'typed' && input.hideAnswer === true;
 	const rendered = rejected.map(
 		({ input, first }, i) =>
-			`${renderGradeItem(input, i)}\nFirst grader: REJECTED. Its reason: ${first.feedback}`
+			`${renderGradeItem(input, i)}\nFirst grader: REJECTED. Its reason: ${first.feedback}` +
+			(hidden(input) ? '\nDo not reveal the answer.' : '')
 	);
 	return {
-		system: [REVIEW_ROLE, REVIEW_RULES, NO_ROMAJI_NOTE, UNTRUSTED_INPUT_NOTE].join('\n\n'),
+		system: [
+			REVIEW_ROLE,
+			REVIEW_RULES,
+			...(rejected.some((r) => hidden(r.input)) ? [HIDE_ANSWER] : []),
+			NO_ROMAJI_NOTE,
+			UNTRUSTED_INPUT_NOTE
+		].join('\n\n'),
 		user:
 			`Target card:\n${tagUntrusted(JSON.stringify(card))}\n\n` +
 			`Rejected answers to review:\n${tagUntrusted(rendered.join('\n\n'))}\n\n` +

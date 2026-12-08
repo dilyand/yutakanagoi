@@ -31,7 +31,8 @@ const GradeInputSchema = z.discriminatedUnion('mode', [
 		cue: text(),
 		answer: z.string().max(200),
 		accepted: answers(),
-		learnerAnswer: text()
+		learnerAnswer: text(),
+		hideAnswer: z.boolean().optional()
 	}),
 	z.object({
 		mode: z.literal('use'),

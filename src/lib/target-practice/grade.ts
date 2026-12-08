@@ -20,6 +20,8 @@ export type GradeInput =
 			answer: string;
 			accepted: string[];
 			learnerAnswer: string;
+			/** A second try follows: a rejection must say what is wrong, not what is right. */
+			hideAnswer?: boolean;
 	  }
 	| {
 			/** A Use-phase item: does the learner's reply do the task, using the target well? */
