@@ -49,6 +49,19 @@ describe('sentenceForms', () => {
 		expect(forms).toContain('厳しく');
 	});
 
+	it('never asks for a negative', () => {
+		const adjective = sentenceForms(
+			card('厳しい', 'きびしい', 'severe'),
+			entry(1, '厳しい', 'きびしい', ['adj-i'], ['severe'])
+		);
+		const verb = sentenceForms(
+			card('掛ける', 'かける', 'to hang'),
+			entry(2, '掛ける', 'かける', ['v1'], ['to hang'])
+		);
+		expect([...adjective, ...verb].filter((f) => /な(い|かった)$/.test(f))).toEqual([]);
+		expect(verb).toContain('掛けた');
+	});
+
 	it('uses the word alone for a noun, a する-noun, or with no entry', () => {
 		const noun = card('準備', 'じゅんび', 'preparation');
 		const suru = entry(1, '準備', 'じゅんび', ['n', 'vs'], ['preparation']);

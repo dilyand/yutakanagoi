@@ -55,15 +55,18 @@ export interface SensePlan {
 	form: string;
 }
 
-/** The forms a sentence may be asked to use: the word, and its conjugations. */
+/** A sentence asked to use one of these tends to come out unnatural. */
+const NEGATIVE_FORM_IDS = new Set(['nai', 'nakatta', 'negative', 'past_negative']);
+
+/** The forms a sentence may be asked to use: the word, and its affirmative conjugations. */
 export function sentenceForms(card: WordCard, entry: DictionaryEntry | null): string[] {
 	const senses = entry ? cardSensesFor(entry, card.target, card.reading) : null;
 	const inflection = senses ? inflectionFor(card.target, senses[0].pos) : null;
 	// A する-noun is found inside its する forms, so the noun itself is enough.
 	if (!inflection || inflection.suru) return [card.target];
-	const conjugated = formIdsFor(inflection).flatMap(
-		(formId) => inflect(card.target, card.reading, inflection, formId)?.surface ?? []
-	);
+	const conjugated = formIdsFor(inflection)
+		.filter((formId) => !NEGATIVE_FORM_IDS.has(formId))
+		.flatMap((formId) => inflect(card.target, card.reading, inflection, formId)?.surface ?? []);
 	return [...new Set([card.target, ...conjugated])];
 }
 

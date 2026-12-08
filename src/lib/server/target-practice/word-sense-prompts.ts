@@ -58,6 +58,9 @@ const GENERATE_SYSTEM = [
 		'wrong1 is the sentence read in another of its senses. The others: the opposite, the wrong ' +
 		'person or time, or a reading from a wrong situation. Each must be CLEARLY wrong for this ' +
 		'sentence, never also a defensible reading.',
+	'- Japanese often leaves unsaid who does it (I, you, he, she, they) and whether there is one or ' +
+		'many. A wrong option must never differ from "english" only in something the sentence leaves ' +
+		'unsaid.',
 	'- "why" is one short English sentence (at most 15 words) on why that option is wrong.',
 	'Everything except "sentence" and "kana" is in English; "why" may quote Japanese.',
 	UNTRUSTED_INPUT_NOTE
