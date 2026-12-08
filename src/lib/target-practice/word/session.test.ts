@@ -17,11 +17,13 @@ import {
 	wordLoadState,
 	wordExtras,
 	wordMisses,
-	wordScore
+	wordScore,
+	wordUngraded
 } from './session';
 import type { WordDrill, WordItem, WordSession } from './session';
+import type { FixItem } from './fix-items';
 import type { SenseItem } from './sense-items';
-import { card } from './test-support';
+import { card, seeded } from './test-support';
 
 const wordCard = card('厳しい', 'きびしい', 'severe');
 
@@ -42,7 +44,7 @@ function item(id: string, kind: ReadingKind = 'type', spare = false): ReadingIte
 /** A session with both sets in: `items` as reading, any sense items first. */
 function loaded(items: WordItem[], spares: WordItem[] = []): WordSession {
 	const of = (list: WordItem[], drill: WordDrill) => list.filter((i) => i.drill === drill);
-	return (['reading', 'sense'] as const).reduce(
+	return (['reading', 'sense', 'fix'] as const).reduce(
 		(state, drill) =>
 			applyItems(state, drill, { items: of(items, drill), spares: of(spares, drill) }),
 		newWordSession(wordCard)
@@ -89,7 +91,7 @@ describe('loading', () => {
 		expect(wordLoadState(failed)).toBe('failed');
 		expect(failed.message).toBe('No network.');
 		const again = beginReload(failed);
-		expect(drillsIn(again, 'pending')).toEqual(['sense']);
+		expect(drillsIn(again, 'pending')).toEqual(['sense', 'fix']);
 		expect(again.message).toBe('');
 	});
 
@@ -169,8 +171,96 @@ describe('another round', () => {
 		state = recordWordResult(state, right);
 		const next = nextWordRound(state);
 		expect(next).toMatchObject({ round: 2, at: 'not_started', card: wordCard });
-		expect(drillsIn(next, 'pending')).toEqual(['sense', 'reading']);
+		expect(drillsIn(next, 'pending')).toEqual(['sense', 'reading', 'fix']);
 		expect(next.seenForms).toEqual(['form-r1', 'form-r2']);
 		expect(next.seenSentences).toEqual(['m1の文']);
+	});
+});
+
+describe('find and fix, which arrives late', () => {
+	function broken(id: string, spare = false): FixItem {
+		const part = { text: id, kana: id };
+		return {
+			id,
+			drill: 'fix',
+			kind: 'fix',
+			english: id,
+			sentence: `${id}の直した文`,
+			kana: id,
+			chunks: [part],
+			wrong: 0,
+			key: part,
+			broken: id,
+			accepted: [id],
+			why: 'why',
+			...(spare ? { spare } : {})
+		};
+	}
+	const early = (items: WordItem[]) =>
+		(['sense', 'reading'] as const).reduce(
+			(state, drill) =>
+				applyItems(state, drill, { items: items.filter((i) => i.drill === drill), spares: [] }),
+			newWordSession(wordCard)
+		);
+	const drills = (state: WordSession) =>
+		state.queue.map((id) => state.items.find((i) => i.id === id)?.drill);
+
+	it('does not hold up Start, and is skipped if it fails', () => {
+		const state = early([item('r1')]);
+		expect(canStartWord(state)).toBe(true);
+		const failed = applyLoadFailure(state, 'fix', 'No.');
+		expect(canStartWord(failed)).toBe(true);
+		expect(failed.message).toBe('');
+	});
+
+	it('is mixed with the reading items, after sense in context', () => {
+		const items = [meaning('m1'), item('r1'), item('r2'), item('r3')];
+		const state = startWord(
+			applyItems(
+				early(items),
+				'fix',
+				{ items: [broken('f1'), broken('f2')], spares: [] },
+				seeded()
+			),
+			seeded()
+		);
+		expect(drills(state)[0]).toBe('sense');
+		expect(drills(state).slice(1)).toEqual(
+			expect.arrayContaining(['reading', 'fix', 'reading', 'fix', 'reading'])
+		);
+		const order = drills(state).slice(1);
+		expect(order.some((d, i) => d === 'fix' && order[i + 1] === 'fix')).toBe(false);
+	});
+
+	it('joins the unplayed part when it arrives mid-session', () => {
+		let state = startWord(early([meaning('m1'), meaning('m2'), item('r1')]));
+		state = applyItems(state, 'fix', { items: [broken('f1')], spares: [] }, seeded());
+		expect(currentWordItem(state)?.id).toBe('m1');
+		expect(state.queue.indexOf('f1')).toBeGreaterThan(state.queue.indexOf('m2'));
+	});
+
+	it('is waited for at the end, and the session finishes if it never comes', () => {
+		let state = recordWordResult(startWord(early([item('r1')])), right);
+		expect(state.at).toBe('waiting');
+		expect(applyLoadFailure(state, 'fix', 'No.').at).toBe('done');
+		expect(applyItems(state, 'fix', { items: [], spares: [] }).at).toBe('done');
+		state = applyItems(state, 'fix', { items: [broken('f1')], spares: [] });
+		expect(currentWordItem(state)?.id).toBe('f1');
+	});
+
+	it('does not repeat a sense sentence', () => {
+		const repeat = { ...broken('f1'), sentence: 'm1の文' };
+		const state = applyItems(early([meaning('m1')]), 'fix', { items: [repeat], spares: [] });
+		expect(state.items.map((i) => i.id)).toEqual(['m1']);
+	});
+
+	it('leaves an answer the grader could not check out of the score', () => {
+		const state = recordWordResult(started([broken('f1')], [broken('f2', true)]), {
+			outcome: 'neutral',
+			answer: 'a'
+		});
+		expect(state.queue).toEqual(['f1']);
+		expect(wordScore(state)).toEqual({ correct: 0, total: 0 });
+		expect(wordUngraded(state)).toBe(1);
 	});
 });

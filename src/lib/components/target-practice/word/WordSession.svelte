@@ -2,9 +2,11 @@
 	import { ITEM_FLAG_REASONS, flagItemPayload } from '$lib/target-practice/flags';
 	import type { LearnerResponse } from '$lib/target-practice/flags';
 	import { targetKey } from '$lib/target-practice/lookup';
+	import type { GradeInput, GradeVerdict } from '$lib/target-practice/grade';
 	import { currentWordItem } from '$lib/target-practice/word/session';
 	import type { ResultInput, WordSession } from '$lib/target-practice/word/session';
 	import FlagButton from '../FlagButton.svelte';
+	import FixItem from './FixItem.svelte';
 	import ReadingItem from './ReadingItem.svelte';
 	import SenseItem from './SenseItem.svelte';
 
@@ -12,15 +14,17 @@
 	// session". All state lives in `session` (word/session.ts).
 	let {
 		session,
+		grade,
 		onResult,
 		onFinish
 	}: {
 		session: WordSession;
+		grade: (input: GradeInput) => Promise<GradeVerdict | null>;
 		onResult: (result: ResultInput) => void;
 		onFinish: () => void;
 	} = $props();
 
-	const BADGES = { sense: 'Meaning', reading: 'Reading' };
+	const BADGES = { sense: 'Meaning', reading: 'Reading', fix: 'Find and fix' };
 
 	let item = $derived(currentWordItem(session));
 	// Tied to the item it was given for, so the next item's flag starts clean.
@@ -44,6 +48,13 @@
 					onDone={onResult}
 					onReport={(value) => (response = { id: item!.id, value })}
 				/>
+			{:else if item.drill === 'fix'}
+				<FixItem
+					{item}
+					{grade}
+					onDone={onResult}
+					onReport={(value) => (response = { id: item!.id, value })}
+				/>
 			{:else}
 				<ReadingItem
 					{item}
@@ -60,5 +71,10 @@
 			/>
 		</div>
 	{/key}
+	<p class="cancel"><button onclick={onFinish}>End session</button></p>
+{:else if session.at === 'waiting'}
+	<div class="card">
+		<p><span class="spinner" aria-hidden="true"></span>Getting the last questions…</p>
+	</div>
 	<p class="cancel"><button onclick={onFinish}>End session</button></p>
 {/if}

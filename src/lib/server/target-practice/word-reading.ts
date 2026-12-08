@@ -52,7 +52,10 @@ async function entriesFor(
 }
 
 /** Which of `spellings` the dictionary has as a written form of anything. */
-async function realWords(supabase: SupabaseClient, spellings: string[]): Promise<Set<string>> {
+export async function dictionaryWords(
+	supabase: SupabaseClient,
+	spellings: string[]
+): Promise<Set<string>> {
 	const wanted = keys(spellings);
 	const found = new Set<string>();
 	for (let from = 0; from < wanted.length; from += CHECK_CHUNK) {
@@ -83,6 +86,15 @@ function entryFor(card: WordCard, entries: DictionaryEntry[]): DictionaryEntry |
 		})
 		.sort((a, b) => b.score - a.score);
 	return matches[0]?.entry ?? null;
+}
+
+/** The card's entry, and every entry written the same way: for find and fix. */
+export async function wordEntries(
+	supabase: SupabaseClient,
+	card: WordCard
+): Promise<{ entry: DictionaryEntry | null; sameSpelling: DictionaryEntry[] }> {
+	const sameSpelling = await entriesFor(supabase, [card.target]);
+	return { entry: entryFor(card, sameSpelling), sameSpelling };
 }
 
 /** The card's dictionary entry, or null: for sense in context's word forms. */
@@ -127,7 +139,7 @@ export async function readingSetFor(
 			forms.map((f) => f.base.reading),
 			{ commonOnly: true, limit: MAX_HOMOPHONE_ENTRIES }
 		),
-		realWords(supabase, spellingsToCheck(forms, groups))
+		dictionaryWords(supabase, spellingsToCheck(forms, groups))
 	]);
 	return buildReadingItems({
 		card,

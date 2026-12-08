@@ -8,6 +8,7 @@
 		lookupCandidates,
 		lookupCard,
 		wordReading,
+		wordFix,
 		wordSense
 	} from '$lib/client/target-practice-client';
 	import { clearSnapshot, loadSnapshot, saveSnapshot } from '$lib/client/target-practice-storage';
@@ -328,7 +329,8 @@
 		{ card, seenForms, seenSentences }: WordSession,
 		drill: WordDrill
 	): Promise<WordSet> {
-		return drill === 'sense' ? wordSense(card, seenSentences) : wordReading(card, seenForms);
+		if (drill === 'reading') return wordReading(card, seenForms);
+		return drill === 'sense' ? wordSense(card, seenSentences) : wordFix(card, seenSentences);
 	}
 
 	async function loadDrill(drill: WordDrill) {
@@ -362,8 +364,11 @@
 	}
 
 	function retryWord() {
+		if (!word) return;
+		// Only what failed: anything still on its way would be asked for twice.
+		const failed = drillsIn(word, 'failed');
 		updateWord(beginReload);
-		loadPending();
+		failed.forEach((drill) => void loadDrill(drill));
 	}
 
 	function startWordSession() {
@@ -412,7 +417,7 @@
 
 	/** One fallback / Use grade; anything but a verdict (cap, outage) is the neutral path. */
 	async function gradeOne(input: GradeInput): Promise<GradeVerdict | null> {
-		const current = session;
+		const current = word ?? session;
 		if (!current) return null;
 		try {
 			const res = await grade(current.card.type, current.card, [input]);
@@ -511,6 +516,7 @@
 {:else if screen === 'session' && word}
 	<WordSessionView
 		session={word}
+		grade={gradeOne}
 		onResult={(r) => updateWord((s) => recordWordResult(s, r))}
 		onFinish={() => updateWord(finishWord)}
 	/>

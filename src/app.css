@@ -993,6 +993,32 @@ input[type='password'] {
 	cursor: default;
 }
 
+/* Find and fix: the sentence in tappable parts, read as a sentence. */
+.tp-parts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	font-size: 1.2em;
+}
+
+.tp-part {
+	padding: 0 var(--space-1);
+	border-color: transparent;
+	border-bottom: 2px solid var(--color-border-strong);
+	border-radius: 2px;
+}
+
+.tp-part:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.tp-part--wrong:disabled {
+	opacity: 1;
+	background: var(--color-danger-bg);
+	border-bottom-color: var(--color-danger);
+}
+
 .tp-option--correct {
 	background: var(--color-success-bg);
 	border-color: var(--color-success);

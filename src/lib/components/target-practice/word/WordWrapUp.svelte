@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { wordExtras, wordMisses, wordScore } from '$lib/target-practice/word/session';
+	import { brokenSentence } from '$lib/target-practice/word/fix-items';
+	import {
+		wordExtras,
+		wordMisses,
+		wordScore,
+		wordUngraded
+	} from '$lib/target-practice/word/session';
 	import type { WordSession } from '$lib/target-practice/word/session';
 	import JaText from '../JaText.svelte';
 
@@ -17,6 +23,7 @@
 
 	let score = $derived(wordScore(session));
 	let extras = $derived(wordExtras(session));
+	let ungraded = $derived(wordUngraded(session));
 	let missed = $derived(wordMisses(session));
 
 	const TASKS = { type: 'Reading of', pick: 'Reading of', spell: 'Spelling of' };
@@ -37,6 +44,12 @@
 			correct (not scored)
 		</p>
 	{/if}
+	{#if ungraded > 0}
+		<p class="subtitle">{ungraded} couldn't be checked (not scored)</p>
+	{/if}
+	{#if session.load.fix === 'failed'}
+		<p class="subtitle">Find and fix was skipped: its sentences couldn't be written.</p>
+	{/if}
 	<p class="tp-rule"><strong>Takeaway:</strong> {session.card.rule}</p>
 </div>
 
@@ -52,6 +65,18 @@
 						<p class="subtitle">You answered: {miss.answer}</p>
 						<p>Answer: {miss.item.options.find((o) => o.correct)?.text}</p>
 						{#if miss.item.kind === 'which'}<p class="tp-note">{miss.item.english}</p>{/if}
+					{:else if miss.item.drill === 'fix'}
+						<p class="tp-instruction">Find and fix</p>
+						<p>
+							<JaText
+								text={brokenSentence(miss.item)}
+								focus={miss.item.chunks[miss.item.wrong].text}
+							/>
+						</p>
+						{#if miss.answer}
+							<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
+						{/if}
+						<p>Answer: <JaText text={miss.item.sentence} focus={miss.item.key.text} /></p>
 					{:else}
 						<p class="tp-instruction">
 							{TASKS[miss.item.kind]}

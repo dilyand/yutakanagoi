@@ -1,19 +1,24 @@
+import { normalizeAnswer } from '../normalize';
 import type { WordCard } from '../types';
-import type { ReadingItem } from './reading-items';
+import type { FixItem } from './fix-items';
+import type { ReadingItem, Rng } from './reading-items';
 import type { SenseItem } from './sense-items';
 
 /**
  * The Word practice session (design doc §0.4, §0.5): one running list of items,
  * no phases. Plain JSON, like the phase-based session it replaces for Words — the
  * same object is the localStorage snapshot, and every function returns a new one.
- * Items come in sets, one per drill, each loaded on its own.
+ * Items come in sets, one per drill, each loaded on its own. Start waits for the
+ * first two; a later set joins the unplayed part when it arrives.
  */
 
-export type WordItem = ReadingItem | SenseItem;
+export type WordItem = ReadingItem | SenseItem | FixItem;
 export type WordDrill = WordItem['drill'];
 
-/** Playing order: all of sense in context first, then the rest. */
-export const DRILL_ORDER: readonly WordDrill[] = ['sense', 'reading'];
+/** Playing order: all of sense in context first, then the rest, mixed. */
+export const DRILL_ORDER: readonly WordDrill[] = ['sense', 'reading', 'fix'];
+/** The drills Start does not wait for, and that are skipped if they fail. */
+const LATE_DRILLS: readonly WordDrill[] = ['fix'];
 
 export type LoadState = 'pending' | 'ready' | 'failed';
 
@@ -32,7 +37,8 @@ export const MAX_SEEN = 40;
 
 export interface WordResult {
 	itemId: string;
-	outcome: 'correct' | 'wrong';
+	/** `neutral`: the grader could not be reached, so the item is not scored. */
+	outcome: 'correct' | 'wrong' | 'neutral';
 	/** What the learner answered; empty when they asked to see the answer. */
 	answer: string;
 	/** What was wrong with that answer in particular, when something says so. */
@@ -45,7 +51,7 @@ export type ResultInput = Pick<WordResult, 'outcome' | 'answer' | 'feedback'>;
 
 export interface WordSession {
 	kind: 'word';
-	v: 2;
+	v: 3;
 	round: number;
 	card: WordCard;
 	load: Record<WordDrill, LoadState>;
@@ -53,7 +59,8 @@ export interface WordSession {
 	message: string;
 	items: WordItem[];
 	spares: WordItem[];
-	at: 'not_started' | 'item' | 'done';
+	/** `waiting`: everything here is answered and a later set is still on its way. */
+	at: 'not_started' | 'item' | 'waiting' | 'done';
 	/** Item ids in playing order; comebacks are inserted. */
 	queue: string[];
 	pos: number;
@@ -73,10 +80,10 @@ export function newWordSession(
 ): WordSession {
 	return {
 		kind: 'word',
-		v: 2,
+		v: 3,
 		round,
 		card,
-		load: { sense: 'pending', reading: 'pending' },
+		load: { sense: 'pending', reading: 'pending', fix: 'pending' },
 		message: '',
 		items: [],
 		spares: [],
@@ -95,17 +102,65 @@ function setLoad(state: WordSession, drill: WordDrill, load: LoadState): WordSes
 	return { ...state, load: { ...state.load, [drill]: load } };
 }
 
+/**
+ * Puts a late drill's items into the order from `from` on, each at a random place
+ * where its neighbours are other drills (at the end when there is none).
+ */
+function weave(
+	queue: string[],
+	ids: string[],
+	drillOf: (id: string) => WordDrill | undefined,
+	from: number,
+	rng: Rng
+): string[] {
+	const mixed = [...queue];
+	const lead = mixed.findLastIndex((id) => drillOf(id) === 'sense') + 1;
+	for (const id of ids) {
+		const drill = drillOf(id);
+		const places = [];
+		for (let at = Math.max(from, lead); at <= mixed.length; at++) {
+			if (drillOf(mixed[at - 1]) !== drill && drillOf(mixed[at]) !== drill) places.push(at);
+		}
+		mixed.splice(places[Math.floor(rng() * places.length)] ?? mixed.length, 0, id);
+	}
+	return mixed;
+}
+
+/** Where a session goes once it is past the last item it has. */
+function afterLast(state: WordSession): 'item' | 'waiting' | 'done' {
+	if (state.pos < state.queue.length) return 'item';
+	return LATE_DRILLS.some((d) => state.load[d] === 'pending') ? 'waiting' : 'done';
+}
+
 /** One drill's items arriving; they take their drill's place in the playing order. */
-export function applyItems(state: WordSession, drill: WordDrill, set: WordSet): WordSession {
+export function applyItems(
+	state: WordSession,
+	drill: WordDrill,
+	set: WordSet,
+	rng: Rng = Math.random
+): WordSession {
 	const place = (have: WordItem[], more: WordItem[]) =>
 		[...have.filter((i) => i.drill !== drill), ...more].sort(
 			(a, b) => DRILL_ORDER.indexOf(a.drill) - DRILL_ORDER.indexOf(b.drill)
 		);
-	return {
-		...setLoad(state, drill, 'ready'),
-		items: place(state.items, set.items),
-		spares: place(state.spares, set.spares)
-	};
+	let items = place(state.items, set.items);
+	let spares = place(state.spares, set.spares);
+	// The sets are written apart, so the same sentence could come twice.
+	const taken = new Set(
+		[...items, ...spares].flatMap((i) => (i.drill === 'sense' ? [normalizeAnswer(i.sentence)] : []))
+	);
+	const fresh = (i: WordItem) => i.drill !== 'fix' || !taken.has(normalizeAnswer(i.sentence));
+	items = items.filter(fresh);
+	spares = spares.filter(fresh);
+
+	const loaded = { ...setLoad(state, drill, 'ready'), items, spares };
+	if (state.at !== 'item' && state.at !== 'waiting') return loaded;
+	const ids = items.filter((i) => i.drill === drill).map((i) => i.id);
+	// The item on screen stays where it is.
+	const from = state.at === 'item' ? state.pos + 1 : state.pos;
+	const queue = weave(state.queue, ids, (id) => findItem(loaded, id)?.drill, from, rng);
+	const next = { ...loaded, queue };
+	return { ...next, at: afterLast(next) };
 }
 
 export function applyLoadFailure(
@@ -113,7 +168,11 @@ export function applyLoadFailure(
 	drill: WordDrill,
 	message: string
 ): WordSession {
-	return { ...setLoad(state, drill, 'failed'), message };
+	const failed = {
+		...setLoad(state, drill, 'failed'),
+		message: LATE_DRILLS.includes(drill) ? state.message : message
+	};
+	return state.at === 'waiting' ? { ...failed, at: afterLast(failed) } : failed;
 }
 
 export function drillsIn(state: WordSession, load: LoadState): WordDrill[] {
@@ -127,19 +186,23 @@ export function beginReload(state: WordSession): WordSession {
 	});
 }
 
-/** Where the card screen stands. */
+/** Where the card screen stands: it waits only for the drills a session opens with. */
 export function wordLoadState(state: WordSession): LoadState {
-	if (drillsIn(state, 'pending').length > 0) return 'pending';
-	return drillsIn(state, 'failed').length > 0 ? 'failed' : 'ready';
+	const waitsFor = DRILL_ORDER.filter((d) => !LATE_DRILLS.includes(d));
+	if (waitsFor.some((d) => state.load[d] === 'pending')) return 'pending';
+	return waitsFor.some((d) => state.load[d] === 'failed') ? 'failed' : 'ready';
 }
 
 export function canStartWord(state: WordSession): boolean {
 	return state.at === 'not_started' && wordLoadState(state) === 'ready' && state.items.length > 0;
 }
 
-export function startWord(state: WordSession): WordSession {
+export function startWord(state: WordSession, rng: Rng = Math.random): WordSession {
 	if (!canStartWord(state)) return state;
-	return { ...state, at: 'item', queue: state.items.map((i) => i.id), pos: 0 };
+	const early = state.items.filter((i) => !LATE_DRILLS.includes(i.drill)).map((i) => i.id);
+	const late = state.items.filter((i) => LATE_DRILLS.includes(i.drill)).map((i) => i.id);
+	const queue = weave(early, late, (id) => findItem(state, id)?.drill, 0, rng);
+	return { ...state, at: 'item', queue, pos: 0 };
 }
 
 function findItem(state: WordSession, id: string): WordItem | undefined {
@@ -172,8 +235,8 @@ export function recordWordResult(state: WordSession, result: ResultInput): WordS
 		}
 	}
 
-	const pos = state.pos + 1;
-	return { ...state, results, queue, comebacks, pos, at: pos < queue.length ? 'item' : 'done' };
+	const next = { ...state, results, queue, comebacks, pos: state.pos + 1 };
+	return { ...next, at: afterLast(next) };
 }
 
 export function finishWord(state: WordSession): WordSession {
@@ -186,12 +249,18 @@ export interface Tally {
 }
 
 function tally(results: WordResult[]): Tally {
-	return { correct: results.filter((r) => r.outcome === 'correct').length, total: results.length };
+	const graded = results.filter((r) => r.outcome !== 'neutral');
+	return { correct: graded.filter((r) => r.outcome === 'correct').length, total: graded.length };
 }
 
 /** Over the session's own items; comebacks are extra practice. */
 export function wordScore(state: WordSession): Tally {
 	return tally(state.results.filter((r) => !r.extra));
+}
+
+/** How many answers the grader could not check. */
+export function wordUngraded(state: WordSession): number {
+	return state.results.filter((r) => r.outcome === 'neutral').length;
 }
 
 /** The comebacks that were answered, reported beside the score. */
@@ -224,7 +293,7 @@ export function nextWordRound(state: WordSession): WordSession {
 			),
 			sentences: keep(
 				state.seenSentences,
-				shown.flatMap((i) => (i.drill === 'sense' ? [i.sentence] : []))
+				shown.flatMap((i) => (i.drill === 'reading' ? [] : [i.sentence]))
 			)
 		},
 		state.round + 1
