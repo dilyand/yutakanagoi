@@ -3,6 +3,8 @@ import type { WordCard } from '../types';
 import type { FixItem } from './fix-items';
 import type { ReadingItem, Rng } from './reading-items';
 import type { SenseItem } from './sense-items';
+import type { TileItem } from './tile-items';
+import type { TranslateItem } from './translate-items';
 
 /**
  * The Word practice session (design doc §0.4, §0.5): one running list of items,
@@ -12,13 +14,21 @@ import type { SenseItem } from './sense-items';
  * first two; a later set joins the unplayed part when it arrives.
  */
 
-export type WordItem = ReadingItem | SenseItem | FixItem;
+export type WordItem = ReadingItem | SenseItem | FixItem | TileItem | TranslateItem;
 export type WordDrill = WordItem['drill'];
 
 /** Playing order: all of sense in context first, then the rest, mixed. */
-export const DRILL_ORDER: readonly WordDrill[] = ['sense', 'reading', 'fix'];
+export const DRILL_ORDER: readonly WordDrill[] = ['sense', 'reading', 'fix', 'tiles', 'translate'];
 /** The drills Start does not wait for, and that are skipped if they fail. */
-const LATE_DRILLS: readonly WordDrill[] = ['fix'];
+const LATE_DRILLS: readonly WordDrill[] = ['fix', 'tiles', 'translate'];
+
+/** The drills that are asked for in one request each. */
+const BATCHES: readonly WordDrill[][] = [['sense'], ['reading'], ['fix'], ['tiles', 'translate']];
+
+/** The requests that cover `drills`. */
+export function batchesFor(drills: WordDrill[]): WordDrill[][] {
+	return BATCHES.filter((batch) => batch.some((d) => drills.includes(d)));
+}
 
 export type LoadState = 'pending' | 'ready' | 'failed';
 
@@ -51,7 +61,7 @@ export type ResultInput = Pick<WordResult, 'outcome' | 'answer' | 'feedback'>;
 
 export interface WordSession {
 	kind: 'word';
-	v: 3;
+	v: 4;
 	round: number;
 	card: WordCard;
 	load: Record<WordDrill, LoadState>;
@@ -80,10 +90,16 @@ export function newWordSession(
 ): WordSession {
 	return {
 		kind: 'word',
-		v: 3,
+		v: 4,
 		round,
 		card,
-		load: { sense: 'pending', reading: 'pending', fix: 'pending' },
+		load: {
+			sense: 'pending',
+			reading: 'pending',
+			fix: 'pending',
+			tiles: 'pending',
+			translate: 'pending'
+		},
 		message: '',
 		items: [],
 		spares: [],
@@ -104,7 +120,8 @@ function setLoad(state: WordSession, drill: WordDrill, load: LoadState): WordSes
 
 /**
  * Puts a late drill's items into the order from `from` on, each at a random place
- * where its neighbours are other drills (at the end when there is none).
+ * where its neighbours are other drills (at the end when there is none), between
+ * two of a kind where it can. Translate goes in the second half.
  */
 function weave(
 	queue: string[],
@@ -117,11 +134,18 @@ function weave(
 	const lead = mixed.findLastIndex((id) => drillOf(id) === 'sense') + 1;
 	for (const id of ids) {
 		const drill = drillOf(id);
+		const half = lead + Math.ceil((mixed.length - lead) / 2);
+		const start = Math.max(from, lead, drill === 'translate' ? half : 0);
 		const places = [];
-		for (let at = Math.max(from, lead); at <= mixed.length; at++) {
-			if (drillOf(mixed[at - 1]) !== drill && drillOf(mixed[at]) !== drill) places.push(at);
+		const between = [];
+		for (let at = start; at <= mixed.length; at++) {
+			const [before, after] = [drillOf(mixed[at - 1]), drillOf(mixed[at])];
+			if (before === drill || after === drill) continue;
+			places.push(at);
+			if (before && before === after) between.push(at);
 		}
-		mixed.splice(places[Math.floor(rng() * places.length)] ?? mixed.length, 0, id);
+		const best = between.length > 0 ? between : places;
+		mixed.splice(best[Math.floor(rng() * best.length)] ?? mixed.length, 0, id);
 	}
 	return mixed;
 }
@@ -139,19 +163,17 @@ export function applyItems(
 	set: WordSet,
 	rng: Rng = Math.random
 ): WordSession {
-	const place = (have: WordItem[], more: WordItem[]) =>
-		[...have.filter((i) => i.drill !== drill), ...more].sort(
-			(a, b) => DRILL_ORDER.indexOf(a.drill) - DRILL_ORDER.indexOf(b.drill)
-		);
-	let items = place(state.items, set.items);
-	let spares = place(state.spares, set.spares);
 	// The sets are written apart, so the same sentence could come twice.
-	const taken = new Set(
-		[...items, ...spares].flatMap((i) => (i.drill === 'sense' ? [normalizeAnswer(i.sentence)] : []))
-	);
-	const fresh = (i: WordItem) => i.drill !== 'fix' || !taken.has(normalizeAnswer(i.sentence));
-	items = items.filter(fresh);
-	spares = spares.filter(fresh);
+	const sentenceOf = (i: WordItem) => (i.drill === 'reading' ? [] : [normalizeAnswer(i.sentence)]);
+	const others = [...state.items, ...state.spares].filter((i) => i.drill !== drill);
+	const taken = new Set(others.flatMap(sentenceOf));
+	const place = (have: WordItem[], more: WordItem[]) =>
+		[
+			...have.filter((i) => i.drill !== drill),
+			...more.filter((i) => sentenceOf(i).every((s) => !taken.has(s)))
+		].sort((a, b) => DRILL_ORDER.indexOf(a.drill) - DRILL_ORDER.indexOf(b.drill));
+	const items = place(state.items, set.items);
+	const spares = place(state.spares, set.spares);
 
 	const loaded = { ...setLoad(state, drill, 'ready'), items, spares };
 	if (state.at !== 'item' && state.at !== 'waiting') return loaded;

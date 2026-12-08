@@ -45,8 +45,11 @@ export class FixBatchError extends Error {
 }
 
 /** The errors that are safe to inject for this card's word; empty when it does not inflect. */
-async function errorsFor(supabase: SupabaseClient, card: WordCard): Promise<ErrorPattern[]> {
-	const { entry, sameSpelling } = await wordEntries(supabase, card);
+export async function errorsFor(
+	supabase: SupabaseClient,
+	card: WordCard,
+	{ entry, sameSpelling }: Awaited<ReturnType<typeof wordEntries>>
+): Promise<ErrorPattern[]> {
 	if (!entry) return [];
 	const classOf = (e: DictionaryEntry) =>
 		(cardSensesFor(e, card.target, card.reading) ?? e.senses).flatMap(
@@ -71,7 +74,8 @@ export async function fixSetFor(
 	avoid: string[] = [],
 	rng: Rng = Math.random
 ): Promise<FixSet> {
-	const plan = planFix(card, await errorsFor(supabase, card), rng);
+	const errors = await errorsFor(supabase, card, await wordEntries(supabase, card));
+	const plan = planFix(card, errors, rng);
 	if (plan.length === 0) return { items: [], spares: [] };
 	const seen = [...cardModelSentences(card), ...avoid];
 	const shared = { supabase, userId, kind: 'ceiling' as const, maxRetries: 0 };

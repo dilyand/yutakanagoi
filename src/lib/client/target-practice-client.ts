@@ -4,6 +4,7 @@ import type { GenerateResponse, GenerationStage } from '$lib/target-practice/gen
 import type { GradeInput, GradeResponse } from '$lib/target-practice/grade';
 import type { CandidatesResponse, CardResponse, RecentTarget } from '$lib/target-practice/lookup';
 import type { Card, TargetType, WordCard } from '$lib/target-practice/types';
+import type { ComposeSet } from '$lib/target-practice/word/compose';
 import type { FixSet } from '$lib/target-practice/word/fix-items';
 import type { ReadingSet } from '$lib/target-practice/word/reading-items';
 import type { SenseSet } from '$lib/target-practice/word/sense-items';
@@ -59,6 +60,11 @@ export function wordSense(card: WordCard, avoid: string[]): Promise<SenseSet> {
 /** The Word session's find-and-fix sentences: written and checked by models. */
 export function wordFix(card: WordCard, avoid: string[]): Promise<FixSet> {
 	return apiPost('/api/target/word/fix', { card, avoid });
+}
+
+/** The Word session's tiles and translate sentences: written and checked together. */
+export function wordCompose(card: WordCard, avoid: string[]): Promise<ComposeSet> {
+	return apiPost('/api/target/word/compose', { card, avoid });
 }
 
 /** The Word session's reading items: built from the dictionary, no model call. */

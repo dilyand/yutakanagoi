@@ -7,6 +7,7 @@
 		grade,
 		lookupCandidates,
 		lookupCard,
+		wordCompose,
 		wordReading,
 		wordFix,
 		wordSense
@@ -52,6 +53,7 @@
 		drillsIn,
 		applyItems,
 		applyLoadFailure,
+		batchesFor,
 		beginReload,
 		canStartWord,
 		finishWord,
@@ -320,34 +322,40 @@
 		loadPending();
 	}
 
-	/** Starts every set of items still wanted; each arrives on its own. */
+	/** Starts every request for items still wanted; each arrives on its own. */
 	function loadPending() {
-		if (word) drillsIn(word, 'pending').forEach((drill) => void loadDrill(drill));
+		if (word) batchesFor(drillsIn(word, 'pending')).forEach((batch) => void loadBatch(batch));
 	}
 
-	function fetchDrill(
+	function fetchBatch(
 		{ card, seenForms, seenSentences }: WordSession,
-		drill: WordDrill
-	): Promise<WordSet> {
-		if (drill === 'reading') return wordReading(card, seenForms);
-		return drill === 'sense' ? wordSense(card, seenSentences) : wordFix(card, seenSentences);
+		[drill]: WordDrill[]
+	): Promise<Partial<Record<WordDrill, WordSet>>> {
+		if (drill === 'tiles') return wordCompose(card, seenSentences).then((sets) => ({ ...sets }));
+		const one: Promise<WordSet> =
+			drill === 'reading'
+				? wordReading(card, seenForms)
+				: drill === 'sense'
+					? wordSense(card, seenSentences)
+					: wordFix(card, seenSentences);
+		return one.then((set) => ({ [drill]: set }));
 	}
 
-	async function loadDrill(drill: WordDrill) {
+	async function loadBatch(batch: WordDrill[]) {
 		const token = generationToken;
 		const current = word;
 		if (!current) return;
 		let apply: (s: WordSession) => WordSession;
 		try {
 			// One automatic retry; after that the learner gets the button.
-			const set = await fetchDrill(current, drill).catch(() => {
+			const sets = await fetchBatch(current, batch).catch(() => {
 				if (token !== generationToken) throw new Error('Left the card.');
-				return fetchDrill(current, drill);
+				return fetchBatch(current, batch);
 			});
-			apply = (s) => applyItems(s, drill, set);
+			apply = (s) => batch.reduce((state, drill) => applyItems(state, drill, sets[drill]!), s);
 		} catch (e) {
 			const message = e instanceof Error ? e.message : 'Something went wrong.';
-			apply = (s) => applyLoadFailure(s, drill, message);
+			apply = (s) => batch.reduce((state, drill) => applyLoadFailure(state, drill, message), s);
 		}
 		if (token === generationToken) updateWord(apply);
 	}
@@ -368,7 +376,7 @@
 		// Only what failed: anything still on its way would be asked for twice.
 		const failed = drillsIn(word, 'failed');
 		updateWord(beginReload);
-		failed.forEach((drill) => void loadDrill(drill));
+		batchesFor(failed).forEach((batch) => void loadBatch(batch));
 	}
 
 	function startWordSession() {

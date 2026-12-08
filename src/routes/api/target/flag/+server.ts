@@ -17,7 +17,7 @@ const RequestSchema = z.object({
 	type: z.enum(TARGET_TYPES),
 	targetKey: z.string().min(1).max(200),
 	// A phase of the phase-based session, or the Word session's drill.
-	phase: z.enum([...PHASE_IDS, 'fix']).optional(),
+	phase: z.enum([...PHASE_IDS, 'fix', 'tiles', 'translate']).optional(),
 	// The item as the learner saw it; null/absent for a flag on the card itself.
 	item: z.unknown().optional(),
 	reason: z.string().refine(isFlagReason, 'Unknown reason'),

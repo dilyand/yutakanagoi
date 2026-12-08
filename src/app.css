@@ -209,7 +209,8 @@ button,
 input[type='text'],
 input[type='password'],
 input[type='file'],
-select {
+select,
+textarea {
 	font-family: inherit;
 	/* Inputs below 16px trigger iOS Safari's auto-zoom-on-focus, which also
 	   scrolls parts of the page out of view. Inheriting the body size (28px
@@ -233,7 +234,8 @@ button:disabled {
 }
 
 input[type='text'],
-input[type='password'] {
+input[type='password'],
+textarea {
 	width: 100%;
 	padding: var(--space-2) var(--space-3);
 }
@@ -1056,6 +1058,26 @@ input[type='password'] {
 .tp-tile--placed {
 	background: var(--color-word-card-bg);
 	border-color: var(--color-word-card-border);
+}
+
+button.tp-tile,
+span.tp-tile {
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+/* A piece of a long sentence that is already in place. */
+.tp-tile--given {
+	color: var(--color-text-secondary);
+}
+
+.tp-tile--gap {
+	min-width: var(--tap-target-min);
+	min-height: var(--tap-target-min);
+	border: 1px dashed var(--color-border-strong);
+	border-radius: var(--radius-md);
 }
 
 .tp-scores {

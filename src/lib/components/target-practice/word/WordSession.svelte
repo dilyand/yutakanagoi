@@ -9,6 +9,8 @@
 	import FixItem from './FixItem.svelte';
 	import ReadingItem from './ReadingItem.svelte';
 	import SenseItem from './SenseItem.svelte';
+	import TilesItem from './TilesItem.svelte';
+	import TranslateItem from './TranslateItem.svelte';
 
 	// The current item of a Word session, with its running count, flag and "End
 	// session". All state lives in `session` (word/session.ts).
@@ -24,7 +26,13 @@
 		onFinish: () => void;
 	} = $props();
 
-	const BADGES = { sense: 'Meaning', reading: 'Reading', fix: 'Find and fix' };
+	const BADGES = {
+		sense: 'Meaning',
+		reading: 'Reading',
+		fix: 'Find and fix',
+		tiles: 'Tiles',
+		translate: 'Translate'
+	};
 
 	let item = $derived(currentWordItem(session));
 	// Tied to the item it was given for, so the next item's flag starts clean.
@@ -50,6 +58,20 @@
 				/>
 			{:else if item.drill === 'fix'}
 				<FixItem
+					{item}
+					{grade}
+					onDone={onResult}
+					onReport={(value) => (response = { id: item!.id, value })}
+				/>
+			{:else if item.drill === 'tiles'}
+				<TilesItem
+					{item}
+					{grade}
+					onDone={onResult}
+					onReport={(value) => (response = { id: item!.id, value })}
+				/>
+			{:else if item.drill === 'translate'}
+				<TranslateItem
 					{item}
 					{grade}
 					onDone={onResult}

@@ -5,6 +5,7 @@ import {
 	MAX_COMEBACKS,
 	applyItems,
 	applyLoadFailure,
+	batchesFor,
 	beginReload,
 	canStartWord,
 	currentWordItem,
@@ -44,7 +45,7 @@ function item(id: string, kind: ReadingKind = 'type', spare = false): ReadingIte
 /** A session with both sets in: `items` as reading, any sense items first. */
 function loaded(items: WordItem[], spares: WordItem[] = []): WordSession {
 	const of = (list: WordItem[], drill: WordDrill) => list.filter((i) => i.drill === drill);
-	return (['reading', 'sense', 'fix'] as const).reduce(
+	return (['reading', 'sense', 'fix', 'tiles', 'translate'] as const).reduce(
 		(state, drill) =>
 			applyItems(state, drill, { items: of(items, drill), spares: of(spares, drill) }),
 		newWordSession(wordCard)
@@ -91,7 +92,7 @@ describe('loading', () => {
 		expect(wordLoadState(failed)).toBe('failed');
 		expect(failed.message).toBe('No network.');
 		const again = beginReload(failed);
-		expect(drillsIn(again, 'pending')).toEqual(['sense', 'fix']);
+		expect(drillsIn(again, 'pending')).toEqual(['sense', 'fix', 'tiles', 'translate']);
 		expect(again.message).toBe('');
 	});
 
@@ -171,7 +172,7 @@ describe('another round', () => {
 		state = recordWordResult(state, right);
 		const next = nextWordRound(state);
 		expect(next).toMatchObject({ round: 2, at: 'not_started', card: wordCard });
-		expect(drillsIn(next, 'pending')).toEqual(['sense', 'reading', 'fix']);
+		expect(drillsIn(next, 'pending')).toEqual(['sense', 'reading', 'fix', 'tiles', 'translate']);
 		expect(next.seenForms).toEqual(['form-r1', 'form-r2']);
 		expect(next.seenSentences).toEqual(['m1の文']);
 	});
@@ -197,7 +198,7 @@ describe('find and fix, which arrives late', () => {
 		};
 	}
 	const early = (items: WordItem[]) =>
-		(['sense', 'reading'] as const).reduce(
+		(['sense', 'reading', 'tiles', 'translate'] as const).reduce(
 			(state, drill) =>
 				applyItems(state, drill, { items: items.filter((i) => i.drill === drill), spares: [] }),
 			newWordSession(wordCard)
@@ -262,5 +263,49 @@ describe('find and fix, which arrives late', () => {
 		expect(state.queue).toEqual(['f1']);
 		expect(wordScore(state)).toEqual({ correct: 0, total: 0 });
 		expect(wordUngraded(state)).toBe(1);
+	});
+});
+
+describe('tiles and translate, asked for together', () => {
+	const made = (id: string, drill: 'tiles' | 'translate') =>
+		({ id, drill, kind: drill, sentence: `${id}の文` }) as unknown as WordItem;
+
+	it('are one request, the others one each', () => {
+		expect(batchesFor(['sense', 'tiles', 'translate'])).toEqual([
+			['sense'],
+			['tiles', 'translate']
+		]);
+	});
+
+	it('are mixed in, with translate in the second half', () => {
+		const reading = ['r1', 'r2', 'r3'].map((id) => item(id));
+		const tiles = [made('t1', 'tiles'), made('t2', 'tiles')];
+		const translate = [made('e1', 'translate'), made('e2', 'translate')];
+		for (let seed = 1; seed <= 20; seed++) {
+			let state = applyItems(newWordSession(wordCard), 'sense', {
+				items: [meaning('m1')],
+				spares: []
+			});
+			state = applyItems(state, 'reading', { items: reading, spares: [] });
+			state = applyItems(state, 'fix', { items: [], spares: [] });
+			state = applyItems(state, 'tiles', { items: tiles, spares: [] });
+			state = applyItems(state, 'translate', { items: translate, spares: [] });
+			const { queue } = startWord(state, seeded(seed));
+			expect(queue[0]).toBe('m1');
+			expect(queue).toHaveLength(8);
+			const middle = queue.slice(1);
+			const first = middle.findIndex((id) => id.startsWith('e'));
+			expect(first).toBeGreaterThanOrEqual(3);
+		}
+	});
+
+	it('does not repeat a sentence another drill already has', () => {
+		let state = applyItems(newWordSession(wordCard), 'sense', {
+			items: [meaning('m1')],
+			spares: []
+		});
+		const repeat = { ...made('e1', 'translate'), sentence: 'm1の文' } as WordItem;
+		state = applyItems(state, 'translate', { items: [repeat], spares: [] });
+		expect(state.items.map((i) => i.id)).toEqual(['m1']);
 	});
 });

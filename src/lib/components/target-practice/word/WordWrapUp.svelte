@@ -50,6 +50,9 @@
 	{#if session.load.fix === 'failed'}
 		<p class="subtitle">Find and fix was skipped: its sentences couldn't be written.</p>
 	{/if}
+	{#if session.load.tiles === 'failed'}
+		<p class="subtitle">Tiles and translate were skipped: their sentences couldn't be written.</p>
+	{/if}
 	<p class="tp-rule"><strong>Takeaway:</strong> {session.card.rule}</p>
 </div>
 
@@ -65,6 +68,17 @@
 						<p class="subtitle">You answered: {miss.answer}</p>
 						<p>Answer: {miss.item.options.find((o) => o.correct)?.text}</p>
 						{#if miss.item.kind === 'which'}<p class="tp-note">{miss.item.english}</p>{/if}
+					{:else if miss.item.drill === 'tiles' || miss.item.drill === 'translate'}
+						{#if miss.item.drill === 'tiles'}
+							<p class="tp-instruction">Put in order</p>
+						{:else}
+							<p class="tp-instruction">Translate: {miss.item.english}</p>
+						{/if}
+						{#if miss.answer}
+							<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
+						{/if}
+						<p>Answer: <JaText text={miss.item.sentence} /></p>
+						{#if miss.item.drill === 'tiles'}<p class="tp-note">{miss.item.english}</p>{/if}
 					{:else if miss.item.drill === 'fix'}
 						<p class="tp-instruction">Find and fix</p>
 						<p>
