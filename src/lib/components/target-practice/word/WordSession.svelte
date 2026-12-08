@@ -25,11 +25,14 @@
 	let item = $derived(currentWordItem(session));
 	// Tied to the item it was given for, so the next item's flag starts clean.
 	let response = $state<{ id: string; value: LearnerResponse } | null>(null);
+
+	// A new item must not open scrolled to where the last one's Next button was.
+	const toTop = (item: HTMLElement) => item.ownerDocument.defaultView?.scrollTo(0, 0);
 </script>
 
 {#if item}
 	{#key `${session.round}:${session.pos}`}
-		<div class="card">
+		<div class="card" use:toTop>
 			<div class="tp-item-head">
 				<span class="badge">{BADGES[item.drill]}</span>
 				<span class="subtitle">{session.pos + 1} of {session.queue.length}</span>
