@@ -1,19 +1,34 @@
 import type { WordCard } from '../types';
-import type { ReadingItem, ReadingSet } from './reading-items';
+import type { ReadingItem } from './reading-items';
+import type { SenseItem } from './sense-items';
 
 /**
  * The Word practice session (design doc §0.4, §0.5): one running list of items,
  * no phases. Plain JSON, like the phase-based session it replaces for Words — the
  * same object is the localStorage snapshot, and every function returns a new one.
- * Only the reading drill exists so far.
+ * Items come in sets, one per drill, each loaded on its own.
  */
+
+export type WordItem = ReadingItem | SenseItem;
+export type WordDrill = WordItem['drill'];
+
+/** Playing order: all of sense in context first, then the rest. */
+export const DRILL_ORDER: readonly WordDrill[] = ['sense', 'reading'];
+
+export type LoadState = 'pending' | 'ready' | 'failed';
+
+export interface WordSet {
+	items: WordItem[];
+	/** Fresh items for after a miss. */
+	spares: WordItem[];
+}
 
 /** At most this many spare items come back after misses in one session. */
 export const MAX_COMEBACKS = 3;
 /** A comeback comes this many items after the miss (or at the end). */
 export const COMEBACK_GAP = 2;
-/** The item route accepts at most this many forms to avoid. */
-export const MAX_SEEN_FORMS = 40;
+/** The item routes accept at most this many forms or sentences to avoid. */
+export const MAX_SEEN = 40;
 
 export interface WordResult {
 	itemId: string;
@@ -30,14 +45,14 @@ export type ResultInput = Pick<WordResult, 'outcome' | 'answer' | 'feedback'>;
 
 export interface WordSession {
 	kind: 'word';
-	v: 1;
+	v: 2;
 	round: number;
 	card: WordCard;
-	load: 'pending' | 'ready' | 'failed';
+	load: Record<WordDrill, LoadState>;
 	/** Why loading failed, for the learner. */
 	message: string;
-	items: ReadingItem[];
-	spares: ReadingItem[];
+	items: WordItem[];
+	spares: WordItem[];
 	at: 'not_started' | 'item' | 'done';
 	/** Item ids in playing order; comebacks are inserted. */
 	queue: string[];
@@ -47,15 +62,21 @@ export interface WordSession {
 	finishedEarly: boolean;
 	/** Forms asked about in earlier rounds, so "Another round" prefers others. */
 	seenForms: string[];
+	/** Sentences shown in earlier rounds, so "Another round" writes new ones. */
+	seenSentences: string[];
 }
 
-export function newWordSession(card: WordCard, seenForms: string[] = [], round = 1): WordSession {
+export function newWordSession(
+	card: WordCard,
+	seen: { forms?: string[]; sentences?: string[] } = {},
+	round = 1
+): WordSession {
 	return {
 		kind: 'word',
-		v: 1,
+		v: 2,
 		round,
 		card,
-		load: 'pending',
+		load: { sense: 'pending', reading: 'pending' },
 		message: '',
 		items: [],
 		spares: [],
@@ -65,24 +86,55 @@ export function newWordSession(card: WordCard, seenForms: string[] = [], round =
 		comebacks: 0,
 		results: [],
 		finishedEarly: false,
-		seenForms
+		seenForms: seen.forms ?? [],
+		seenSentences: seen.sentences ?? []
 	};
 }
 
-export function applyItems(state: WordSession, { items, spares }: ReadingSet): WordSession {
-	return { ...state, load: 'ready', message: '', items, spares };
+function setLoad(state: WordSession, drill: WordDrill, load: LoadState): WordSession {
+	return { ...state, load: { ...state.load, [drill]: load } };
 }
 
-export function applyLoadFailure(state: WordSession, message: string): WordSession {
-	return { ...state, load: 'failed', message };
+/** One drill's items arriving; they take their drill's place in the playing order. */
+export function applyItems(state: WordSession, drill: WordDrill, set: WordSet): WordSession {
+	const place = (have: WordItem[], more: WordItem[]) =>
+		[...have.filter((i) => i.drill !== drill), ...more].sort(
+			(a, b) => DRILL_ORDER.indexOf(a.drill) - DRILL_ORDER.indexOf(b.drill)
+		);
+	return {
+		...setLoad(state, drill, 'ready'),
+		items: place(state.items, set.items),
+		spares: place(state.spares, set.spares)
+	};
+}
+
+export function applyLoadFailure(
+	state: WordSession,
+	drill: WordDrill,
+	message: string
+): WordSession {
+	return { ...setLoad(state, drill, 'failed'), message };
+}
+
+export function drillsIn(state: WordSession, load: LoadState): WordDrill[] {
+	return DRILL_ORDER.filter((d) => state.load[d] === load);
 }
 
 export function beginReload(state: WordSession): WordSession {
-	return { ...state, load: 'pending', message: '' };
+	return drillsIn(state, 'failed').reduce((s, d) => setLoad(s, d, 'pending'), {
+		...state,
+		message: ''
+	});
+}
+
+/** Where the card screen stands. */
+export function wordLoadState(state: WordSession): LoadState {
+	if (drillsIn(state, 'pending').length > 0) return 'pending';
+	return drillsIn(state, 'failed').length > 0 ? 'failed' : 'ready';
 }
 
 export function canStartWord(state: WordSession): boolean {
-	return state.at === 'not_started' && state.load === 'ready' && state.items.length > 0;
+	return state.at === 'not_started' && wordLoadState(state) === 'ready' && state.items.length > 0;
 }
 
 export function startWord(state: WordSession): WordSession {
@@ -90,11 +142,11 @@ export function startWord(state: WordSession): WordSession {
 	return { ...state, at: 'item', queue: state.items.map((i) => i.id), pos: 0 };
 }
 
-function findItem(state: WordSession, id: string): ReadingItem | undefined {
+function findItem(state: WordSession, id: string): WordItem | undefined {
 	return state.items.find((i) => i.id === id) ?? state.spares.find((i) => i.id === id);
 }
 
-export function currentWordItem(state: WordSession): ReadingItem | undefined {
+export function currentWordItem(state: WordSession): WordItem | undefined {
 	return state.at === 'item' ? findItem(state, state.queue[state.pos]) : undefined;
 }
 
@@ -148,7 +200,7 @@ export function wordExtras(state: WordSession): Tally {
 }
 
 export interface WordMiss extends WordResult {
-	item: ReadingItem;
+	item: WordItem;
 }
 
 export function wordMisses(state: WordSession): WordMiss[] {
@@ -158,9 +210,23 @@ export function wordMisses(state: WordSession): WordMiss[] {
 	});
 }
 
-/** "Another round": same card, fresh items, preferring forms not yet asked about. */
+/** "Another round": same card, fresh items, preferring what has not been shown. */
 export function nextWordRound(state: WordSession): WordSession {
-	const asked = state.queue.flatMap((id) => findItem(state, id)?.form ?? []);
-	const seen = [...new Set([...state.seenForms, ...asked])].slice(-MAX_SEEN_FORMS);
-	return newWordSession(state.card, seen, state.round + 1);
+	const shown = state.queue.flatMap((id) => findItem(state, id) ?? []);
+	const keep = (seen: string[], more: string[]) =>
+		[...new Set([...seen, ...more])].slice(-MAX_SEEN);
+	return newWordSession(
+		state.card,
+		{
+			forms: keep(
+				state.seenForms,
+				shown.flatMap((i) => (i.drill === 'reading' ? [i.form] : []))
+			),
+			sentences: keep(
+				state.seenSentences,
+				shown.flatMap((i) => (i.drill === 'sense' ? [i.sentence] : []))
+			)
+		},
+		state.round + 1
+	);
 }

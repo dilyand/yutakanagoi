@@ -262,15 +262,21 @@ function sentenceProblem(item: Item): string | null {
 	if (!hasJapaneseScript(sentence)) return 'language: sentence contains no Japanese';
 	if (!item.kana || item.kana.trim() === '') return 'kana: sentence has no kana line';
 
-	// The kana line is the WHOLE sentence in hiragana (the learner taps it to see how a
-	// chunk is read), so it carries no placeholder: a leftover 〇 is not kana and is
-	// rejected here. Speaker labels (A: B:) and cloze blanks (＿) are copied as they are.
-	const stripped = item.kana.replace(/(^|\s)[A-Z]\s*[:：]/g, '$1');
-	// \s: a dialogue is often written one speaker per line.
-	if (/[^ぁ-ゟァ-ヿ\p{P}\p{Z}\p{S}\p{Nd}＿\s]/u.test(stripped)) {
+	if (!isKanaLine(item.kana)) {
 		return 'kana: kana line contains something other than kana and punctuation';
 	}
 	return null;
+}
+
+/**
+ * The kana line is the WHOLE sentence in hiragana (the learner taps it to see how a
+ * chunk is read), so it carries no placeholder: a leftover 〇 is not kana and is
+ * rejected here. Speaker labels (A: B:) and cloze blanks (＿) are copied as they are.
+ */
+export function isKanaLine(kana: string): boolean {
+	const stripped = kana.replace(/(^|\s)[A-Z]\s*[:：]/g, '$1');
+	// \s: a dialogue is often written one speaker per line.
+	return !/[^ぁ-ゟァ-ヿ\p{P}\p{Z}\p{S}\p{Nd}＿\s]/u.test(stripped);
 }
 
 function mcProblem(card: Card, item: McItem): string | null {

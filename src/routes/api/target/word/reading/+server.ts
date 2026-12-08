@@ -11,7 +11,7 @@ import { parseRequestCard } from '$lib/server/target-practice/request-card';
 import { readingSetFor } from '$lib/server/target-practice/word-reading';
 import { targetKey } from '$lib/target-practice/lookup';
 import type { WordCard } from '$lib/target-practice/types';
-import { MAX_SEEN_FORMS } from '$lib/target-practice/word/session';
+import { MAX_SEEN } from '$lib/target-practice/word/session';
 
 // Dictionary reads only, once per session or round.
 const LIMIT = 30;
@@ -19,7 +19,7 @@ const WINDOW_MS = 5 * 60 * 1000;
 
 const RequestSchema = z.object({
 	card: z.unknown(),
-	avoid: z.array(z.string().max(40)).max(MAX_SEEN_FORMS).optional()
+	avoid: z.array(z.string().max(40)).max(MAX_SEEN).optional()
 });
 
 export const POST: RequestHandler = async ({ request, getClientAddress, locals }) => {

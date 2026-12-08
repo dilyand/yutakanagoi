@@ -20,6 +20,7 @@
 	let missed = $derived(wordMisses(session));
 
 	const TASKS = { type: 'Reading of', pick: 'Reading of', spell: 'Spelling of' };
+	const SENSE_TASKS = { which: 'Which meaning?', says: 'What does it say?' };
 </script>
 
 <div class="card">
@@ -45,14 +46,22 @@
 		<ul class="tp-missed">
 			{#each missed as miss (miss.itemId)}
 				<li>
-					<p class="tp-instruction">
-						{TASKS[miss.item.kind]}
-						<JaText text={miss.item.prompt} />{miss.item.gloss ? ` (${miss.item.gloss})` : ''}
-					</p>
-					{#if miss.answer}
-						<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
+					{#if miss.item.drill === 'sense'}
+						<p class="tp-instruction">{SENSE_TASKS[miss.item.kind]}</p>
+						<p><JaText text={miss.item.sentence} focus={miss.item.focus} /></p>
+						<p class="subtitle">You answered: {miss.answer}</p>
+						<p>Answer: {miss.item.options.find((o) => o.correct)?.text}</p>
+						{#if miss.item.kind === 'which'}<p class="tp-note">{miss.item.english}</p>{/if}
+					{:else}
+						<p class="tp-instruction">
+							{TASKS[miss.item.kind]}
+							<JaText text={miss.item.prompt} />{miss.item.gloss ? ` (${miss.item.gloss})` : ''}
+						</p>
+						{#if miss.answer}
+							<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
+						{/if}
+						<p>Answer: <JaText text={miss.item.answer} /></p>
 					{/if}
-					<p>Answer: <JaText text={miss.item.answer} /></p>
 					{#if miss.feedback}<p class="tp-note">{miss.feedback}</p>{/if}
 				</li>
 			{/each}

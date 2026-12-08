@@ -74,7 +74,7 @@ const HAN = /\p{Script=Han}/u;
 const hira = (s: string) => toHiragana(s);
 const unique = <T>(list: T[]) => [...new Set(list)];
 
-function shuffle<T>(list: T[], rng: Rng): T[] {
+export function shuffle<T>(list: T[], rng: Rng): T[] {
 	const out = [...list];
 	for (let i = out.length - 1; i > 0; i--) {
 		const j = Math.floor(rng() * (i + 1));

@@ -6,6 +6,7 @@
 	import type { ResultInput, WordSession } from '$lib/target-practice/word/session';
 	import FlagButton from '../FlagButton.svelte';
 	import ReadingItem from './ReadingItem.svelte';
+	import SenseItem from './SenseItem.svelte';
 
 	// The current item of a Word session, with its running count, flag and "End
 	// session". All state lives in `session` (word/session.ts).
@@ -19,6 +20,8 @@
 		onFinish: () => void;
 	} = $props();
 
+	const BADGES = { sense: 'Meaning', reading: 'Reading' };
+
 	let item = $derived(currentWordItem(session));
 	// Tied to the item it was given for, so the next item's flag starts clean.
 	let response = $state<{ id: string; value: LearnerResponse } | null>(null);
@@ -28,18 +31,27 @@
 	{#key `${session.round}:${session.pos}`}
 		<div class="card">
 			<div class="tp-item-head">
-				<span class="badge">Reading</span>
+				<span class="badge">{BADGES[item.drill]}</span>
 				<span class="subtitle">{session.pos + 1} of {session.queue.length}</span>
 			</div>
-			<ReadingItem
-				{item}
-				onDone={onResult}
-				onReport={(value) => (response = { id: item!.id, value })}
-			/>
+			{#if item.drill === 'sense'}
+				<SenseItem
+					{item}
+					target={session.card.target}
+					onDone={onResult}
+					onReport={(value) => (response = { id: item!.id, value })}
+				/>
+			{:else}
+				<ReadingItem
+					{item}
+					onDone={onResult}
+					onReport={(value) => (response = { id: item!.id, value })}
+				/>
+			{/if}
 			<FlagButton
 				type="word"
 				targetKey={targetKey(session.card)}
-				phase="reading"
+				phase={item.drill}
 				item={flagItemPayload(item, response?.id === item.id ? response.value : null)}
 				reasons={ITEM_FLAG_REASONS}
 			/>

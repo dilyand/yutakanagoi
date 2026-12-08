@@ -8,16 +8,19 @@ import {
 	beginReload,
 	canStartWord,
 	currentWordItem,
+	drillsIn,
 	finishWord,
 	newWordSession,
 	nextWordRound,
 	recordWordResult,
 	startWord,
+	wordLoadState,
 	wordExtras,
 	wordMisses,
 	wordScore
 } from './session';
-import type { WordSession } from './session';
+import type { WordDrill, WordItem, WordSession } from './session';
+import type { SenseItem } from './sense-items';
 import { card } from './test-support';
 
 const wordCard = card('厳しい', 'きびしい', 'severe');
@@ -36,25 +39,63 @@ function item(id: string, kind: ReadingKind = 'type', spare = false): ReadingIte
 	};
 }
 
-function started(items: ReadingItem[], spares: ReadingItem[] = []): WordSession {
-	return startWord(applyItems(newWordSession(wordCard), { items, spares }));
+/** A session with both sets in: `items` as reading, any sense items first. */
+function loaded(items: WordItem[], spares: WordItem[] = []): WordSession {
+	const of = (list: WordItem[], drill: WordDrill) => list.filter((i) => i.drill === drill);
+	return (['reading', 'sense'] as const).reduce(
+		(state, drill) =>
+			applyItems(state, drill, { items: of(items, drill), spares: of(spares, drill) }),
+		newWordSession(wordCard)
+	);
+}
+
+function started(items: WordItem[], spares: WordItem[] = []): WordSession {
+	return startWord(loaded(items, spares));
+}
+
+function meaning(id: string, spare = false): SenseItem {
+	return {
+		id,
+		drill: 'sense',
+		kind: 'says',
+		sentence: `${id}の文`,
+		kana: `${id}のぶん`,
+		focus: id,
+		english: id,
+		senseId: 1,
+		options: [{ text: id, correct: true }],
+		...(spare ? { spare } : {})
+	};
 }
 
 const right = { outcome: 'correct' as const, answer: 'a' };
 const wrong = { outcome: 'wrong' as const, answer: 'b', feedback: 'why' };
 
 describe('loading', () => {
-	it('can start only once there is something to practise', () => {
+	const nothing = { items: [], spares: [] };
+
+	it('can start only once both sets are in and there is something to practise', () => {
 		const fresh = newWordSession(wordCard);
-		expect(canStartWord(fresh)).toBe(false);
-		expect(canStartWord(applyItems(fresh, { items: [], spares: [] }))).toBe(false);
-		expect(canStartWord(applyItems(fresh, { items: [item('r1')], spares: [] }))).toBe(true);
+		const half = applyItems(fresh, 'reading', { items: [item('r1')], spares: [] });
+		expect(canStartWord(half)).toBe(false);
+		expect(wordLoadState(half)).toBe('pending');
+		expect(canStartWord(applyItems(half, 'sense', nothing))).toBe(true);
+		expect(canStartWord(loaded([]))).toBe(false);
 	});
 
-	it('records a failure and can reload', () => {
-		const failed = applyLoadFailure(newWordSession(wordCard), 'No network.');
-		expect(failed).toMatchObject({ load: 'failed', message: 'No network.' });
-		expect(beginReload(failed)).toMatchObject({ load: 'pending', message: '' });
+	it('records a failure and reloads only what failed', () => {
+		const ready = applyItems(newWordSession(wordCard), 'reading', nothing);
+		const failed = applyLoadFailure(ready, 'sense', 'No network.');
+		expect(wordLoadState(failed)).toBe('failed');
+		expect(failed.message).toBe('No network.');
+		const again = beginReload(failed);
+		expect(drillsIn(again, 'pending')).toEqual(['sense']);
+		expect(again.message).toBe('');
+	});
+
+	it('plays sense in context first, whichever set arrives first', () => {
+		const state = started([item('r1'), meaning('m1'), meaning('m2')]);
+		expect(state.queue).toEqual(['m1', 'm2', 'r1']);
 	});
 });
 
@@ -109,12 +150,27 @@ describe('playing', () => {
 	});
 });
 
+describe('a missed sense item', () => {
+	it('brings back the sense spare, not a reading one', () => {
+		const state = recordWordResult(
+			started([meaning('m1'), item('r1')], [item('s1', 'type', true), meaning('m3', true)]),
+			wrong
+		);
+		expect(state.queue).toEqual(['m1', 'r1', 'm3']);
+	});
+});
+
 describe('another round', () => {
-	it('keeps the card and remembers the forms asked about', () => {
-		let state = started([item('r1'), item('r2')], [item('s1', 'type', true)]);
+	it('keeps the card and remembers what was shown', () => {
+		let state = started(
+			[meaning('m1'), item('r1'), item('r2')],
+			[item('s1', 'type', true), meaning('m2', true)]
+		);
 		state = recordWordResult(state, right);
 		const next = nextWordRound(state);
-		expect(next).toMatchObject({ round: 2, at: 'not_started', load: 'pending', card: wordCard });
+		expect(next).toMatchObject({ round: 2, at: 'not_started', card: wordCard });
+		expect(drillsIn(next, 'pending')).toEqual(['sense', 'reading']);
 		expect(next.seenForms).toEqual(['form-r1', 'form-r2']);
+		expect(next.seenSentences).toEqual(['m1の文']);
 	});
 });

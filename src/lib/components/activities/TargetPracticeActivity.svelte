@@ -7,7 +7,8 @@
 		grade,
 		lookupCandidates,
 		lookupCard,
-		wordReading
+		wordReading,
+		wordSense
 	} from '$lib/client/target-practice-client';
 	import { clearSnapshot, loadSnapshot, saveSnapshot } from '$lib/client/target-practice-storage';
 	import CandidatePicker from '$lib/components/target-practice/CandidatePicker.svelte';
@@ -46,6 +47,8 @@
 	import type { StoredSession } from '$lib/target-practice/snapshot';
 	import type { Card, TargetType } from '$lib/target-practice/types';
 	import {
+		wordLoadState,
+		drillsIn,
 		applyItems,
 		applyLoadFailure,
 		beginReload,
@@ -56,7 +59,7 @@
 		recordWordResult,
 		startWord
 	} from '$lib/target-practice/word/session';
-	import type { WordSession } from '$lib/target-practice/word/session';
+	import type { WordDrill, WordSession, WordSet } from '$lib/target-practice/word/session';
 
 	let { username, userId, onExit }: { username: string; userId: number; onExit: () => void } =
 		$props();
@@ -313,20 +316,36 @@
 		word = fresh;
 		screen = 'card';
 		updateWord((s) => s);
-		void loadWord();
+		loadPending();
 	}
 
-	async function loadWord() {
+	/** Starts every set of items still wanted; each arrives on its own. */
+	function loadPending() {
+		if (word) drillsIn(word, 'pending').forEach((drill) => void loadDrill(drill));
+	}
+
+	function fetchDrill(
+		{ card, seenForms, seenSentences }: WordSession,
+		drill: WordDrill
+	): Promise<WordSet> {
+		return drill === 'sense' ? wordSense(card, seenSentences) : wordReading(card, seenForms);
+	}
+
+	async function loadDrill(drill: WordDrill) {
 		const token = generationToken;
 		const current = word;
 		if (!current) return;
 		let apply: (s: WordSession) => WordSession;
 		try {
-			const set = await wordReading(current.card, current.seenForms);
-			apply = (s) => applyItems(s, set);
+			// One automatic retry; after that the learner gets the button.
+			const set = await fetchDrill(current, drill).catch(() => {
+				if (token !== generationToken) throw new Error('Left the card.');
+				return fetchDrill(current, drill);
+			});
+			apply = (s) => applyItems(s, drill, set);
 		} catch (e) {
 			const message = e instanceof Error ? e.message : 'Something went wrong.';
-			apply = (s) => applyLoadFailure(s, message);
+			apply = (s) => applyLoadFailure(s, drill, message);
 		}
 		if (token === generationToken) updateWord(apply);
 	}
@@ -344,7 +363,7 @@
 
 	function retryWord() {
 		updateWord(beginReload);
-		void loadWord();
+		loadPending();
 	}
 
 	function startWordSession() {
@@ -365,7 +384,7 @@
 		if (isWordSession(saved)) {
 			session = null;
 			word = saved;
-			if (saved.load === 'pending') void loadWord();
+			loadPending();
 			return;
 		}
 		word = null;
@@ -463,10 +482,10 @@
 		{#if word}
 			{#if canStartWord(word)}
 				<button class="button-primary" onclick={startWordSession}>Start</button>
-			{:else if word.load === 'failed'}
+			{:else if wordLoadState(word) === 'failed'}
 				<p class="error">{word.message || "Couldn't prepare the practice."}</p>
 				<button class="button-primary" onclick={retryWord}>Retry</button>
-			{:else if word.load === 'ready'}
+			{:else if wordLoadState(word) === 'ready'}
 				<p>Nothing to practise for this word yet.</p>
 			{:else}
 				<p><span class="spinner" aria-hidden="true"></span>Preparing your practice…</p>

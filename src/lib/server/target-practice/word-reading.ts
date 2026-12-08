@@ -85,6 +85,14 @@ function entryFor(card: WordCard, entries: DictionaryEntry[]): DictionaryEntry |
 	return matches[0]?.entry ?? null;
 }
 
+/** The card's dictionary entry, or null: for sense in context's word forms. */
+export async function cardEntry(
+	supabase: SupabaseClient,
+	card: WordCard
+): Promise<DictionaryEntry | null> {
+	return entryFor(card, await entriesFor(supabase, [card.target]));
+}
+
 const EMPTY: ReadingSet = { items: [], spares: [] };
 
 export async function readingSetFor(

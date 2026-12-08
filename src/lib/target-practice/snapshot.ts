@@ -58,7 +58,7 @@ export function parseSnapshot(
 	if (!isRec(parsed) || parsed.v !== SNAPSHOT_VERSION || parsed.userId !== userId) return null;
 	if (typeof parsed.savedAt !== 'number' || now - parsed.savedAt > SNAPSHOT_TTL_MS) return null;
 	const state = parsed.state;
-	if (!isRec(state) || state.v !== 1) return null;
+	if (!isRec(state) || state.v !== (state.kind === 'word' ? 2 : 1)) return null;
 
 	const cardType = isRec(state.card) ? state.card.type : undefined;
 	const type = TARGET_TYPES.find((t) => t === cardType);
@@ -66,10 +66,11 @@ export function parseSnapshot(
 
 	if (state.kind === 'word') {
 		if (type !== 'word') return null;
-		for (const key of ['items', 'spares', 'queue', 'results', 'seenForms'] as const) {
+		const lists = ['items', 'spares', 'queue', 'results', 'seenForms', 'seenSentences'] as const;
+		for (const key of lists) {
 			if (!Array.isArray(state[key])) return null;
 		}
-		if (typeof state.pos !== 'number') return null;
+		if (typeof state.pos !== 'number' || !isRec(state.load)) return null;
 		return state as unknown as WordSession;
 	}
 	// A Word saved by the phase-based session it replaced cannot be continued.
