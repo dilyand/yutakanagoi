@@ -300,7 +300,9 @@ lookup_cap, output_ceiling)` needs a _conditional_ write: it increments
   succeed — verified with 12 parallel connections against cap 5). Every
   kind also requires today's `output_tokens < output_ceiling`, the real
   backstop. There is deliberately **no refund** path. The caps themselves
-  (5 sessions, 30 lookups, 150k output tokens a day) are constants in
+  (15 lookups and 60k output tokens a day; no session cap, so `session_cap`
+  is passed as NULL, added by `20261209000001_target_practice_usage_no_session_cap.sql`
+  — apply it before deploying code that passes NULL) are constants in
   `usage.ts`, passed in — change them there, not in SQL.
   `record_target_practice_tokens` is an additive upsert, so parallel calls
   (generation stages 1 and 2) can't lose each other's updates. Both compute

@@ -1,15 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Circuit-breaker limits (design: notes/target-practice-design.md §10), not
-// billing. The output-token ceiling is the real backstop — it also catches a
-// loop that never touches the session/lookup counters. Tune from the token
-// totals in target_practice_usage after the first week of real use.
+// billing. There are two users and a session or two a day, so the only way to
+// burn credit is a bug: the limits sit at about twice a heavy day, not at a
+// forecast of normal use. The output-token ceiling is the real backstop — it
+// also catches a loop that never touches the lookup counter. It counts output
+// only, and these prompts are input-heavy, so real spend is a few times what it
+// shows. There is no cap on sessions (the SQL function takes NULL for none).
+// Tune from the token totals in target_practice_usage.
 export const USAGE_LIMITS = {
-	// TEMPORARY (2026-12-05): 5 while the practice session is redesigned, raised so it
-	// can be tested freely. The output-token ceiling below still bounds the spend.
-	sessionsPerDay: 100,
-	lookupsPerDay: 30,
-	outputTokensPerDay: 150_000
+	lookupsPerDay: 15,
+	outputTokensPerDay: 60_000
 } as const;
 
 /**
@@ -34,7 +35,7 @@ export async function reserveUsage(
 	const { data, error } = await supabase.rpc('reserve_target_practice_usage', {
 		p_user_id: userId,
 		p_kind: kind,
-		p_session_cap: USAGE_LIMITS.sessionsPerDay,
+		p_session_cap: null,
 		p_lookup_cap: USAGE_LIMITS.lookupsPerDay,
 		p_output_ceiling: USAGE_LIMITS.outputTokensPerDay
 	});

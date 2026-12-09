@@ -8,13 +8,13 @@ function fakeSupabase(result: { data?: unknown; error?: unknown }) {
 }
 
 describe('reserveUsage', () => {
-	it('passes the kind and the configured caps to the RPC', async () => {
+	it('passes the kind and the configured limits to the RPC, with no session cap (null)', async () => {
 		const { supabase, rpc } = fakeSupabase({ data: true });
 		await reserveUsage(supabase, 7, 'session');
 		expect(rpc).toHaveBeenCalledWith('reserve_target_practice_usage', {
 			p_user_id: 7,
 			p_kind: 'session',
-			p_session_cap: USAGE_LIMITS.sessionsPerDay,
+			p_session_cap: null,
 			p_lookup_cap: USAGE_LIMITS.lookupsPerDay,
 			p_output_ceiling: USAGE_LIMITS.outputTokensPerDay
 		});
