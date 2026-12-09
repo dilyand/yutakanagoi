@@ -22,7 +22,7 @@ import type { FixSet } from '$lib/target-practice/word/fix-items';
 import type { Rng } from '$lib/target-practice/word/reading-items';
 import type { Dropped } from '$lib/target-practice/word/sense-items';
 import { callClaude } from './claude-call';
-import { dictionaryWords, wordEntries } from './word-reading';
+import { dictionaryWords, wordEntries, wordEntryFor } from './word-reading';
 import { CheckResult, FixResult, checkPrompt, fixPrompt } from './word-fix-prompts';
 
 /**
@@ -32,9 +32,9 @@ import { CheckResult, FixResult, checkPrompt, fixPrompt } from './word-fix-promp
  */
 
 /** Truncated JSON wastes the call; three sentences in parts are well under this. */
-const GENERATE_MAX_TOKENS = 2000;
+const GENERATE_MAX_TOKENS = 2400;
 const GENERATE_TIMEOUT_MS = 40_000;
-const CHECK_MAX_TOKENS = 1200;
+const CHECK_MAX_TOKENS = 1600;
 const CHECK_TIMEOUT_MS = 25_000;
 
 export class FixBatchError extends Error {
@@ -48,23 +48,31 @@ export class FixBatchError extends Error {
 export async function errorsFor(
 	supabase: SupabaseClient,
 	card: WordCard,
+	found: Awaited<ReturnType<typeof wordEntries>>
+): Promise<ErrorPattern[]> {
+	return errorsForWord(supabase, card.target, card.reading, found);
+}
+
+/** The same for any word: the card's, or a second one in the sentence. */
+export async function errorsForWord(
+	supabase: SupabaseClient,
+	word: string,
+	reading: string,
 	{ entry, sameSpelling }: Awaited<ReturnType<typeof wordEntries>>
 ): Promise<ErrorPattern[]> {
 	if (!entry) return [];
 	const classOf = (e: DictionaryEntry) =>
-		(cardSensesFor(e, card.target, card.reading) ?? e.senses).flatMap(
-			(s) => fixClassFor(card.target, s.pos) ?? []
-		);
-	const senses = cardSensesFor(entry, card.target, card.reading);
-	const wordClass = senses ? fixClassFor(card.target, senses[0].pos) : null;
+		(cardSensesFor(e, word, reading) ?? e.senses).flatMap((s) => fixClassFor(word, s.pos) ?? []);
+	const senses = cardSensesFor(entry, word, reading);
+	const wordClass = senses ? fixClassFor(word, senses[0].pos) : null;
 	if (!wordClass) return [];
-	const candidates = errorCandidates(card.target, card.reading, wordClass);
+	const candidates = errorCandidates(word, reading, wordClass);
 	const classes: FixClass[] = [wordClass, ...sameSpelling.flatMap(classOf)];
 	const words = await dictionaryWords(
 		supabase,
 		candidates.flatMap((c) => c.mustNotBeWords)
 	);
-	return usableErrors(card.target, candidates, [...new Set(classes)], words);
+	return usableErrors(word, candidates, [...new Set(classes)], words);
 }
 
 export async function fixSetFor(
@@ -95,7 +103,19 @@ export async function fixSetFor(
 			})
 	});
 	const raw = FixResult.parse(written.parsed_output).sentences;
-	const { candidates, dropped } = checkFix(plan, raw, seen);
+	// For each sentence whose mistake is in a second word, what the table can break there.
+	const others = new Map<number, ErrorPattern[]>();
+	for (const slot of plan.filter((p) => p.mistake === 'other')) {
+		const sentence = raw.find((r) => r.n === slot.n);
+		const word = sentence?.otherBase.trim();
+		const reading = sentence?.otherBaseKana.trim();
+		if (!word || !reading || word === card.target) continue;
+		others.set(
+			slot.n,
+			await errorsForWord(supabase, word, reading, await wordEntryFor(supabase, word, reading))
+		);
+	}
+	const { candidates, dropped } = checkFix(plan, raw, seen, others);
 
 	/** What was dropped and why is how the prompts get tuned. */
 	const report = async (all: Dropped[]) => {

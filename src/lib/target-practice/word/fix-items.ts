@@ -19,8 +19,17 @@ export interface Chunk {
 	kana: string;
 }
 
+/**
+ * Where the mistake is. Picked by code before the sentence is written, and the
+ * writer is never told: every sentence carries everything any kind needs, so what
+ * a sentence looks like says nothing about where its mistake is.
+ */
+export type Mistake = 'target' | 'particle' | 'other';
+
 export interface FixItem {
 	id: string;
+	/** Not shown; the target itself is only sometimes the wrong part. */
+	mistake: Mistake;
 	drill: 'fix';
 	kind: 'fix';
 	english: string;
@@ -49,11 +58,41 @@ export interface FixSet {
 export const FIX_COUNT = 2;
 const SPARES = 1;
 
+/**
+ * What a particle may be swapped for. Only particles with an alternative that is
+ * wrong in most sentences; the review model confirms each one, since に for を (or
+ * the reverse) is sometimes fine.
+ */
+export const PARTICLE_SWAPS: Record<string, string[]> = {
+	を: ['に', 'で'],
+	に: ['を', 'で'],
+	で: ['を', 'に'],
+	が: ['を', 'に'],
+	へ: ['を', 'で']
+};
+
 /** One sentence to be written. */
 export interface FixPlan {
 	n: number;
 	senseId: number;
+	/** The target's form the sentence uses, and its error (used when `mistake` is 'target'). */
 	error: ErrorPattern;
+	mistake: Mistake;
+	/** Picks among the options (which swap, which error) once the sentence is written. */
+	pick: number;
+}
+
+const MISTAKES: Mistake[] = ['target', 'particle', 'other'];
+
+/**
+ * A kind for each sentence, at random. The two that are played are never both on
+ * the target: that is the giveaway this drill is meant to avoid.
+ */
+function mistakesFor(count: number, rng: Rng): Mistake[] {
+	const draw = () => MISTAKES[Math.floor(rng() * MISTAKES.length)];
+	const kinds = Array.from({ length: count }, draw);
+	if (kinds[0] === 'target' && kinds[1] === 'target') kinds[1] = rng() < 0.5 ? 'particle' : 'other';
+	return kinds;
 }
 
 /**
@@ -65,12 +104,15 @@ export function planFix(card: WordCard, errors: ErrorPattern[], rng: Rng): FixPl
 	const forms = shuffle([...new Set(errors.map((e) => e.formId))], rng);
 	const senses = shuffle(card.senses, rng);
 	const offset = Math.floor(rng() * 2);
-	return Array.from({ length: FIX_COUNT + SPARES }, (_, i) => {
+	const kinds = mistakesFor(FIX_COUNT + SPARES, rng);
+	return kinds.map((mistake, i) => {
 		const ofForm = errors.filter((e) => e.formId === forms[i % forms.length]);
 		return {
 			n: i + 1,
 			senseId: senses[i % senses.length].id,
-			error: ofForm[(offset + i) % ofForm.length]
+			error: ofForm[(offset + i) % ofForm.length],
+			mistake,
+			pick: Math.floor(rng() * 1000)
 		};
 	});
 }
@@ -79,6 +121,12 @@ export interface RawFix {
 	n: number;
 	chunks: Chunk[];
 	english: string;
+	/** The part holding a noun and its particle, as written; for a particle mistake. */
+	particlePart?: string;
+	/** A second inflecting word and the form it takes in the sentence; for an 'other' mistake. */
+	otherBase?: string;
+	otherBaseKana?: string;
+	otherForm?: string;
 }
 
 const MAX_SENTENCE = 60;
@@ -120,7 +168,120 @@ export function isolate(chunks: Chunk[], form: string): { chunks: Chunk[]; at: n
 	return { chunks: [...chunks.slice(0, from), merged, ...chunks.slice(to)], at: from };
 }
 
-function itemFor(plan: FixPlan, raw: RawFix, seen: Set<string>): FixItem | string {
+/** The part broken, and what the item needs to be graded; or why it cannot be made. */
+interface Broken {
+	chunks: Chunk[];
+	at: number;
+	key: Chunk;
+	broken: string;
+	accepted: string[];
+	why: string;
+}
+
+/** The target's own form, replaced by its wrong form. */
+function breakTarget(found: { chunks: Chunk[]; at: number }, plan: FixPlan): Broken | string {
+	const { error } = plan;
+	const key = found.chunks[found.at];
+	const tail = key.text.slice(error.right.length);
+	const brokenPart = {
+		text: error.wrong + tail,
+		kana: error.wrongReading + key.kana.slice(error.rightReading.length)
+	};
+	return {
+		chunks: found.chunks.map((c, i) => (i === found.at ? brokenPart : c)),
+		at: found.at,
+		key,
+		broken: error.wrong,
+		accepted: [error.right, error.rightReading],
+		why: error.why
+	};
+}
+
+const trailingPunctuation = (text: string) => text.match(/[。、！？!?…]*$/)![0];
+const withoutPunctuation = (text: string) =>
+	text.slice(0, text.length - trailingPunctuation(text).length);
+
+/** One noun's particle, swapped for one that does not fit. */
+function breakParticle(
+	found: { chunks: Chunk[]; at: number },
+	plan: FixPlan,
+	raw: RawFix
+): Broken | string {
+	const tagged = withoutPunctuation((raw.particlePart ?? '').trim());
+	if (!tagged) return 'no_particle_part';
+	const matches = found.chunks.flatMap((c, i) =>
+		withoutPunctuation(c.text) === tagged ? [i] : []
+	);
+	if (matches.length !== 1) return `particle_part: ${tagged}`;
+	const at = matches[0];
+	if (at === found.at) return 'particle_part_is_target';
+	const key = found.chunks[at];
+	const bare = withoutPunctuation(key.text);
+	const bareKana = withoutPunctuation(key.kana);
+	const particle = Object.keys(PARTICLE_SWAPS).find((p) => bare.endsWith(p));
+	if (!particle || bare.length <= particle.length) return `particle_unknown: ${key.text}`;
+	if (!bareKana.endsWith(particle) || bareKana.length <= particle.length)
+		return `particle_kana: ${key.kana}`;
+	const options = PARTICLE_SWAPS[particle];
+	const swap = options[plan.pick % options.length];
+	const replace = (text: string, punctuation: string) =>
+		text.slice(0, text.length - particle.length) + swap + punctuation;
+	const brokenPart = {
+		text: replace(bare, trailingPunctuation(key.text)),
+		kana: replace(bareKana, trailingPunctuation(key.kana))
+	};
+	return {
+		chunks: found.chunks.map((c, i) => (i === at ? brokenPart : c)),
+		at,
+		key,
+		broken: swap,
+		accepted: [particle],
+		why: `The particle here is 「${particle}」, not 「${swap}」.`
+	};
+}
+
+/** A second inflecting word, written in a form the table has a mistake for. */
+function breakOther(
+	found: { chunks: Chunk[]; at: number },
+	plan: FixPlan,
+	raw: RawFix,
+	others: ErrorPattern[]
+): Broken | string {
+	const ofForm = others.filter((e) => e.formId === (raw.otherForm ?? '').trim());
+	if (ofForm.length === 0) return `other_word: ${raw.otherBase ?? ''} ${raw.otherForm ?? ''}`;
+	const error = ofForm[plan.pick % ofForm.length];
+	const target = found.chunks[found.at];
+	const second = isolate(found.chunks, error.right);
+	if (!second) return `missing_other_form: ${error.right}`;
+	// Formed from the target's own part, or from parts around it, is no second word.
+	if (!second.chunks.includes(target)) return 'other_overlaps_target';
+	const key = second.chunks[second.at];
+	const tail = key.text.slice(error.right.length);
+	const allowed = error.finalOnly
+		? PUNCTUATION.test(tail) && second.at === second.chunks.length - 1
+		: TAIL.test(tail);
+	if (!allowed) return `other_attached: ${key.text}`;
+	if (!key.kana.startsWith(error.rightReading)) return `other_kana: ${key.kana}`;
+	const brokenPart = {
+		text: error.wrong + tail,
+		kana: error.wrongReading + key.kana.slice(error.rightReading.length)
+	};
+	return {
+		chunks: second.chunks.map((c, i) => (i === second.at ? brokenPart : c)),
+		at: second.at,
+		key,
+		broken: error.wrong,
+		accepted: [error.right, error.rightReading],
+		why: error.why
+	};
+}
+
+function itemFor(
+	plan: FixPlan,
+	raw: RawFix,
+	seen: Set<string>,
+	others: ErrorPattern[] = []
+): FixItem | string {
 	const { error } = plan;
 	const parts = raw.chunks.map((c) => ({ text: c.text.trim(), kana: c.kana.trim() }));
 	const sentence = join(parts, 'text');
@@ -131,6 +292,8 @@ function itemFor(plan: FixPlan, raw: RawFix, seen: Set<string>): FixItem | strin
 	if (!raw.english.trim() || hasJapaneseScript(raw.english)) return 'english';
 	if (seen.has(normalizeAnswer(sentence))) return 'repeated_sentence';
 
+	// The target's form is always checked, whatever is broken: it has to be there
+	// and a part of its own, because tapping it is the wrong answer when it is fine.
 	const found = isolate(withoutLoosePunctuation(parts), error.right);
 	if (!found) return `missing_form: ${error.right}`;
 	const key = found.chunks[found.at];
@@ -142,23 +305,27 @@ function itemFor(plan: FixPlan, raw: RawFix, seen: Set<string>): FixItem | strin
 	if (found.chunks.length < MIN_CHUNKS) return 'too_few_parts';
 	if (!key.kana.startsWith(error.rightReading)) return `form_kana: ${key.kana}`;
 
-	const brokenPart = {
-		text: error.wrong + tail,
-		kana: error.wrongReading + key.kana.slice(error.rightReading.length)
-	};
+	const broken =
+		plan.mistake === 'target'
+			? breakTarget(found, plan)
+			: plan.mistake === 'particle'
+				? breakParticle(found, plan, raw)
+				: breakOther(found, plan, raw, others);
+	if (typeof broken === 'string') return broken;
 	return {
 		id: `f${plan.n}`,
+		mistake: plan.mistake,
 		drill: 'fix',
 		kind: 'fix',
 		english: raw.english.trim(),
 		sentence,
 		kana,
-		chunks: found.chunks.map((c, i) => (i === found.at ? brokenPart : c)),
-		wrong: found.at,
-		key,
-		broken: error.wrong,
-		accepted: [key.text, key.kana, error.right, error.rightReading, sentence, kana],
-		why: error.why
+		chunks: broken.chunks,
+		wrong: broken.at,
+		key: broken.key,
+		broken: broken.broken,
+		accepted: [broken.key.text, broken.key.kana, ...broken.accepted, sentence, kana],
+		why: broken.why
 	};
 }
 
@@ -171,14 +338,16 @@ export interface FixCandidate {
 export function checkFix(
 	plan: FixPlan[],
 	raw: RawFix[],
-	avoid: string[]
+	avoid: string[],
+	/** The table's mistakes for each sentence's second word, by sentence number. */
+	others: Map<number, ErrorPattern[]> = new Map()
 ): { candidates: FixCandidate[]; dropped: Dropped[] } {
 	const seen = new Set(avoid.map(normalizeAnswer));
 	const candidates: FixCandidate[] = [];
 	const dropped: Dropped[] = [];
 	for (const slot of plan) {
 		const written = raw.find((r) => r.n === slot.n);
-		const item = written ? itemFor(slot, written, seen) : 'not_written';
+		const item = written ? itemFor(slot, written, seen, others.get(slot.n)) : 'not_written';
 		if (typeof item === 'string') {
 			dropped.push({ n: slot.n, reason: item });
 			continue;
@@ -194,6 +363,10 @@ export interface Checked {
 	item: number;
 	natural: boolean;
 	faithful: boolean;
+	/** For a changed sentence: it is certainly wrong, and the change is all that is. */
+	brokenOk: boolean;
+	/** For a changed particle: why it is the one that belongs. */
+	why: string;
 	note: string;
 }
 
@@ -206,12 +379,15 @@ export function applyChecked(
 	const dropped: Dropped[] = [];
 	candidates.forEach((candidate, i) => {
 		const result = results.find((r) => r.item === i + 1);
-		if (result?.natural && result.faithful) kept.push(candidate);
-		else
+		const changed = candidate.item.mistake !== 'target';
+		if (result?.natural && result.faithful && (!changed || result.brokenOk)) {
+			const why = candidate.item.mistake === 'particle' ? result.why.trim() : '';
+			kept.push(why ? { ...candidate, item: { ...candidate.item, why } } : candidate);
+		} else
 			dropped.push({
 				n: candidate.n,
 				reason: result
-					? `checker: natural ${result.natural}, faithful ${result.faithful} (${result.note})`
+					? `checker: natural ${result.natural}, faithful ${result.faithful}, broken ${result.brokenOk} (${result.note})`
 					: 'checker: no answer'
 			});
 	});
@@ -219,8 +395,16 @@ export function applyChecked(
 }
 
 export function fixSet(kept: FixCandidate[]): FixSet {
-	const items = kept.slice(0, FIX_COUNT).map((c) => c.item);
-	const spares = kept.slice(items.length).map((c) => ({ ...c.item, spare: true }));
+	const order = [...kept];
+	// A dropped sentence can leave both played items on the target, the giveaway
+	// the plan avoids: bring in the first sentence with the mistake elsewhere.
+	const onTarget = (c: FixCandidate) => c.item.mistake === 'target';
+	if (order.length > FIX_COUNT && order.slice(0, FIX_COUNT).every(onTarget)) {
+		const elsewhere = order.findIndex((c, i) => i >= FIX_COUNT && !onTarget(c));
+		if (elsewhere >= 0) order.splice(FIX_COUNT - 1, 0, ...order.splice(elsewhere, 1));
+	}
+	const items = order.slice(0, FIX_COUNT).map((c) => c.item);
+	const spares = order.slice(items.length).map((c) => ({ ...c.item, spare: true }));
 	return { items, spares };
 }
 

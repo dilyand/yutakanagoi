@@ -15,7 +15,13 @@ import { card, seeded } from './test-support';
 
 const errors = errorCandidates('厳しい', 'きびしい', 'i_adjective');
 const pattern = (wrong: string): ErrorPattern => errors.find((e) => e.wrong === wrong)!;
-const plan = (wrong: string, n = 1): FixPlan => ({ n, senseId: 1, error: pattern(wrong) });
+const plan = (wrong: string, n = 1, mistake: FixPlan['mistake'] = 'target', pick = 0): FixPlan => ({
+	n,
+	senseId: 1,
+	error: pattern(wrong),
+	mistake,
+	pick
+});
 
 /** Parts written as "text/kana"; a part with no slash is read as written. */
 const raw = (parts: string[], n = 1, english = 'My old teacher was strict.'): RawFix => ({
@@ -51,6 +57,123 @@ describe('planFix', () => {
 
 	it('asks for nothing when no error is safe', () => {
 		expect(planFix(card('机', 'つくえ', 'desk'), [], seeded())).toEqual([]);
+	});
+});
+
+describe('where the mistake is', () => {
+	it('is never on the target in both items that are played', () => {
+		const verb = errorCandidates('掛ける', 'かける', 'ichidan');
+		const seen = new Set<string>();
+		for (let seed = 1; seed <= 200; seed++) {
+			const kinds = planFix(card('掛ける', 'かける', 'to hang'), verb, seeded(seed)).map(
+				(p) => p.mistake
+			);
+			expect(kinds.slice(0, 2)).not.toEqual(['target', 'target']);
+			kinds.forEach((k) => seen.add(k));
+		}
+		expect([...seen].sort()).toEqual(['other', 'particle', 'target']);
+	});
+});
+
+describe('a mistake in a particle', () => {
+	const parts = ['先生が/せんせいが', '論文を/ろんぶんを', '厳しかったです。/きびしかったです。'];
+	const written = (extra: Partial<RawFix> = {}): RawFix => ({
+		...raw(parts),
+		particlePart: '論文を',
+		...extra
+	});
+	const build = (pick = 0, extra: Partial<RawFix> = {}) =>
+		checkFix([plan('厳しいでした', 1, 'particle', pick)], [written(extra)], []);
+
+	it('swaps the particle, leaves the target right and keeps the original as the key', () => {
+		const item = build().candidates[0].item;
+		expect(item.mistake).toBe('particle');
+		expect(brokenSentence(item)).toBe('先生が論文に厳しかったです。');
+		expect(item.chunks[2].text).toBe('厳しかったです。');
+		expect(item.chunks[1].kana).toBe('ろんぶんに');
+		expect(item.wrong).toBe(1);
+		expect(item.key.text).toBe('論文を');
+		expect(item.broken).toBe('に');
+		expect(item.why).toContain('「を」');
+		expect(gradeFix(item, 'を')).toBe('correct');
+		expect(gradeFix(item, 'ろんぶんを')).toBe('correct');
+		expect(gradeFix(item, '論文に')).toBe('unchanged');
+	});
+
+	it('picks another swap when asked to', () => {
+		expect(brokenSentence(build(1).candidates[0].item)).toContain('論文で');
+	});
+
+	it('needs a particle part the sentence really has, and not the target', () => {
+		expect(build(0, { particlePart: '' }).dropped[0].reason).toBe('no_particle_part');
+		expect(build(0, { particlePart: '先生' }).dropped[0].reason).toContain('particle_part');
+		expect(build(0, { particlePart: '厳しかったです。' }).dropped[0].reason).toBe(
+			'particle_part_is_target'
+		);
+		const noun = raw(['先生は/せんせいは', '論文/ろんぶん', '厳しかったです。/きびしかったです。']);
+		expect(
+			checkFix([plan('厳しいでした', 1, 'particle')], [{ ...noun, particlePart: '先生は' }], [])
+				.dropped[0].reason
+		).toContain('particle_unknown');
+	});
+});
+
+describe('a mistake in a second word', () => {
+	const verb = errorCandidates('取る', 'とる', 'godan_ru');
+	const parts = ['論文を/ろんぶんを', '取って/とって', '厳しかったです。/きびしかったです。'];
+	const written = (extra: Partial<RawFix> = {}): RawFix => ({
+		...raw(parts),
+		otherBase: '取る',
+		otherBaseKana: 'とる',
+		otherForm: 'te',
+		...extra
+	});
+	const build = (extra: Partial<RawFix> = {}, others = verb) =>
+		checkFix([plan('厳しいでした', 1, 'other')], [written(extra)], [], new Map([[1, others]]));
+
+	it('breaks the other word from the table and leaves the target right', () => {
+		const item = build().candidates[0].item;
+		expect(item.mistake).toBe('other');
+		expect(brokenSentence(item)).toBe('論文を取りて厳しかったです。');
+		expect(item.chunks[2].text).toBe('厳しかったです。');
+		expect(item.wrong).toBe(1);
+		expect(item.key.text).toBe('取って');
+		expect(item.why).toContain('取って');
+		expect(gradeFix(item, '取って')).toBe('correct');
+		expect(gradeFix(item, '取りて')).toBe('unchanged');
+	});
+
+	it('drops what the table has no mistake for', () => {
+		expect(build({ otherForm: 'nai' }).dropped[0].reason).toContain('other_word');
+		expect(build({}, []).dropped[0].reason).toContain('other_word');
+		expect(build({ otherForm: '' }).dropped[0].reason).toContain('other_word');
+	});
+
+	it('drops a second word that is not in the sentence in that form, or is the target', () => {
+		const elsewhere = raw([
+			'論文を/ろんぶんを',
+			'持って/もって',
+			'厳しかったです。/きびしかったです。'
+		]);
+		expect(
+			checkFix(
+				[plan('厳しいでした', 1, 'other')],
+				[{ ...elsewhere, otherForm: 'te' }],
+				[],
+				new Map([[1, verb]])
+			).dropped[0].reason
+		).toContain('missing_other_form');
+		const into = errorCandidates('厳しい', 'きびしい', 'i_adjective').filter(
+			(e) => e.formId === 'past'
+		);
+		expect(
+			checkFix(
+				[plan('厳しいでした', 1, 'other')],
+				[written({ otherForm: 'past' })],
+				[],
+				new Map([[1, into]])
+			).dropped[0].reason
+		).toMatch(/other_overlaps_target|missing_other_form/);
 	});
 });
 
@@ -112,6 +235,64 @@ describe('checkFix', () => {
 	});
 });
 
+describe('applyChecked for a changed sentence', () => {
+	const parts = ['先生が/せんせいが', '論文を/ろんぶんを', '厳しかったです。/きびしかったです。'];
+	const candidates = () =>
+		checkFix(
+			[plan('厳しいでした', 1, 'particle'), plan('厳しいでした', 2, 'target')],
+			[{ ...raw(parts, 1), particlePart: '論文を' }, raw(['昔の/むかしの', ...PAST.slice(1)], 2)],
+			[]
+		).candidates;
+	const verdict = (item: number, brokenOk: boolean, why = '') => ({
+		item,
+		natural: true,
+		faithful: true,
+		brokenOk,
+		why,
+		note: ''
+	});
+
+	it('drops a changed sentence the checker does not call certainly wrong', () => {
+		const { kept, dropped } = applyChecked(candidates(), [verdict(1, false), verdict(2, false)]);
+		expect(kept.map((c) => c.n)).toEqual([2]);
+		expect(dropped.map((d) => d.n)).toEqual([1]);
+	});
+
+	it("uses the checker's reason for a particle, and the table's for the rest", () => {
+		const { kept } = applyChecked(candidates(), [
+			verdict(1, true, 'を marks what is being written about.'),
+			verdict(2, true, 'ignored')
+		]);
+		expect(kept[0].item.why).toBe('を marks what is being written about.');
+		expect(kept[1].item.why).toContain('厳しい');
+		const plain = applyChecked(candidates(), [verdict(1, true), verdict(2, true)]).kept[0];
+		expect(plain.item.why).toContain('「を」');
+	});
+});
+
+describe('fixSet and the target', () => {
+	const candidate = (n: number, mistake: FixPlan['mistake']) =>
+		({ n, item: { id: `f${n}`, mistake } }) as unknown as Parameters<typeof fixSet>[0][number];
+
+	it('brings in a mistake elsewhere when the played items are both on the target', () => {
+		const set = fixSet([
+			candidate(1, 'target'),
+			candidate(2, 'target'),
+			candidate(3, 'target'),
+			candidate(4, 'particle')
+		]);
+		expect(set.items.map((i) => i.id)).toEqual(['f1', 'f4']);
+		expect(set.spares.map((i) => i.id)).toEqual(['f2', 'f3']);
+	});
+
+	it('leaves the order alone when it is already mixed, or when nothing else survived', () => {
+		const mixed = fixSet([candidate(1, 'target'), candidate(2, 'other'), candidate(3, 'target')]);
+		expect(mixed.items.map((i) => i.id)).toEqual(['f1', 'f2']);
+		const all = fixSet([candidate(1, 'target'), candidate(2, 'target'), candidate(3, 'target')]);
+		expect(all.items.map((i) => i.id)).toEqual(['f1', 'f2']);
+	});
+});
+
 describe('applyChecked and fixSet', () => {
 	it('keeps only confirmed sentences, two as items and the rest as spares', () => {
 		const plans = [1, 2, 3, 4].map((n) => plan('厳しいでした', n));
@@ -121,6 +302,8 @@ describe('applyChecked and fixSet', () => {
 			item,
 			natural,
 			faithful: true,
+			brokenOk: true,
+			why: '',
 			note: ''
 		});
 		const { kept, dropped } = applyChecked(candidates, [verdict(1), verdict(2, false), verdict(3)]);

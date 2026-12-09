@@ -7,12 +7,14 @@ const mocks = vi.hoisted(() => ({
 	callClaude: vi.fn(),
 	wordEntries: vi.fn(),
 	dictionaryWords: vi.fn(),
+	wordEntryFor: vi.fn(),
 	logError: vi.fn()
 }));
 vi.mock('./claude-call', () => ({ callClaude: mocks.callClaude }));
 vi.mock('./word-reading', () => ({
 	wordEntries: mocks.wordEntries,
-	dictionaryWords: mocks.dictionaryWords
+	dictionaryWords: mocks.dictionaryWords,
+	wordEntryFor: mocks.wordEntryFor
 }));
 vi.mock('$lib/server/logger', () => ({ logError: mocks.logError }));
 
@@ -20,6 +22,7 @@ import { FixBatchError, fixSetFor } from './word-fix';
 
 const wordCard = card('厳しい', 'きびしい', 'severe');
 const adjective = entry(1, '厳しい', 'きびしい', ['adj-i'], ['severe']);
+const takeVerb = entry(3, '取る', 'とる', ['v5r'], ['to take']);
 const supabase = {} as SupabaseClient;
 
 /** Writes each sentence the prompt asked for, using the form it asked for. */
@@ -36,10 +39,14 @@ function written(request: string) {
 				n: Number(n),
 				english: `Sentence ${n}.`,
 				chunks: [
-					{ text: `${n}番の`, kana: `${n}ばんの` },
-					{ text: '先生は', kana: 'せんせいは' },
+					{ text: `${n}番の論文を`, kana: `${n}ばんのろんぶんを` },
+					{ text: '取って', kana: 'とって' },
 					{ text: form, kana: readings[form] }
-				]
+				],
+				particlePart: `${n}番の論文を`,
+				otherBase: '取る',
+				otherBaseKana: 'とる',
+				otherForm: 'te'
 			})
 		)
 	};
@@ -60,6 +67,8 @@ function models(natural: (item: number) => boolean) {
 								item: Number(item),
 								natural: natural(Number(item)),
 								faithful: true,
+								brokenOk: true,
+								why: '',
 								note: 'ok'
 							}))
 						}
@@ -75,6 +84,7 @@ beforeEach(() => {
 	vi.resetAllMocks();
 	mocks.wordEntries.mockResolvedValue({ entry: adjective, sameSpelling: [adjective] });
 	mocks.dictionaryWords.mockResolvedValue(new Set());
+	mocks.wordEntryFor.mockResolvedValue({ entry: takeVerb, sameSpelling: [takeVerb] });
 });
 
 describe('fixSetFor', () => {
@@ -87,9 +97,16 @@ describe('fixSetFor', () => {
 		expect(sent[0].messages[0].content).toContain('前の文です。');
 		for (const item of set.items) {
 			expect(item.chunks[item.wrong].text).not.toBe(item.key.text);
-			// The checker sees the correct sentence, never the broken one.
 			expect(sent[1].messages[0].content).toContain(item.sentence);
 		}
+		// The writer is not told where the mistake will be.
+		expect(sent[0].messages[0].content).not.toMatch(/particle mistake|target mistake/i);
+		// Only a sentence changed away from the target is shown to the checker broken.
+		const changed = set.items.filter((i) => i.mistake !== 'target');
+		expect(changed.length).toBeGreaterThan(0);
+		expect(sent[1].messages[0].content.match(/^Changed:/gm)).toHaveLength(
+			[...set.items, ...set.spares].filter((i) => i.mistake !== 'target').length
+		);
 		expect(mocks.callClaude).toHaveBeenCalledWith(
 			expect.objectContaining({ userId: 7, kind: 'ceiling', maxRetries: 0 })
 		);

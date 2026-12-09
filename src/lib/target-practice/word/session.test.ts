@@ -202,6 +202,7 @@ describe('find and fix, which arrives late', () => {
 		const part = { text: id, kana: id };
 		return {
 			id,
+			mistake: 'target',
 			drill: 'fix',
 			kind: 'fix',
 			english: id,

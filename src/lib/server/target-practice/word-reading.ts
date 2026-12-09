@@ -97,6 +97,20 @@ export async function wordEntries(
 	return { entry: entryFor(card, sameSpelling), sameSpelling };
 }
 
+/**
+ * A word that is not a card: its entry (the one with this spelling and reading)
+ * and every entry written the same way. For the second word in a find-and-fix sentence.
+ */
+export async function wordEntryFor(
+	supabase: SupabaseClient,
+	word: string,
+	reading: string
+): Promise<{ entry: DictionaryEntry | null; sameSpelling: DictionaryEntry[] }> {
+	const sameSpelling = await entriesFor(supabase, [word]);
+	const entry = sameSpelling.find((e) => cardSensesFor(e, word, reading) !== null) ?? null;
+	return { entry, sameSpelling };
+}
+
 /** The card's dictionary entry, or null: for sense in context's word forms. */
 export async function cardEntry(
 	supabase: SupabaseClient,
