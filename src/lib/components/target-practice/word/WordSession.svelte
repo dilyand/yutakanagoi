@@ -12,6 +12,7 @@
 	import RapidItem from './RapidItem.svelte';
 	import ReadingItem from './ReadingItem.svelte';
 	import SenseItem from './SenseItem.svelte';
+	import SituationItem from './SituationItem.svelte';
 	import TilesItem from './TilesItem.svelte';
 	import TranslateItem from './TranslateItem.svelte';
 
@@ -37,7 +38,8 @@
 		translate: 'Translate',
 		collocation: 'Partner',
 		rapid: 'Rapid round',
-		free: 'Your sentence'
+		free: 'Your sentence',
+		situation: 'Situation'
 	};
 
 	let item = $derived(currentWordItem(session));
@@ -86,6 +88,13 @@
 				/>
 			{:else if item.drill === 'translate'}
 				<TranslateItem
+					{item}
+					{grade}
+					onDone={onResult}
+					onReport={(value) => (response = { id: item!.id, value })}
+				/>
+			{:else if item.drill === 'situation'}
+				<SituationItem
 					{item}
 					{grade}
 					onDone={onResult}

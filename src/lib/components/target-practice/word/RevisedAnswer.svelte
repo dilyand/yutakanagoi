@@ -25,7 +25,8 @@
 		onDone,
 		onReport,
 		task,
-		after
+		after,
+		label = 'Your sentence'
 	}: {
 		precheck: (text: string) => Precheck;
 		gradeInput: (text: string) => GradeInput;
@@ -36,6 +37,8 @@
 		task: Snippet;
 		/** What to show under the result once the item is finished. */
 		after: Snippet;
+		/** What the box is called. */
+		label?: string;
 	} = $props();
 
 	let answer = $state('');
@@ -100,7 +103,7 @@
 
 {#if !finished}
 	<label class="field">
-		<span>Your sentence</span>
+		<span>{label}</span>
 		<textarea
 			rows="3"
 			lang="ja"

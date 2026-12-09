@@ -6,6 +6,8 @@ import { shownPhrases } from './partner-items';
 import type { CollocationItem, RapidAnswer, RapidItem } from './partner-items';
 import type { ReadingItem, Rng } from './reading-items';
 import type { SenseItem } from './sense-items';
+import { shownScenario } from './situation-items';
+import type { SituationItem } from './situation-items';
 import type { TileItem } from './tile-items';
 import type { TranslateItem } from './translate-items';
 
@@ -25,7 +27,8 @@ export type WordItem =
 	| TranslateItem
 	| CollocationItem
 	| RapidItem
-	| FreeItem;
+	| FreeItem
+	| SituationItem;
 export type WordDrill = WordItem['drill'];
 
 /** Playing order: all of sense in context first, then the rest, mixed. */
@@ -37,17 +40,25 @@ export const DRILL_ORDER: readonly WordDrill[] = [
 	'tiles',
 	'translate',
 	'rapid',
+	'situation',
 	'free'
 ];
 /** The drills Start does not wait for, and that are skipped if they fail. */
-const LATE_DRILLS: readonly WordDrill[] = ['fix', 'collocation', 'tiles', 'translate', 'rapid'];
+const LATE_DRILLS: readonly WordDrill[] = [
+	'fix',
+	'collocation',
+	'tiles',
+	'translate',
+	'rapid',
+	'situation'
+];
 /**
  * The drills that come after everything else is played, in this order whatever
  * order they arrive in.
  */
-const TAIL_DRILLS: readonly WordDrill[] = ['rapid', 'free'];
+const TAIL_DRILLS: readonly WordDrill[] = ['rapid', 'situation', 'free'];
 /** Drills with no comeback: a fresh item would not be the same kind of test. */
-const NO_COMEBACK: readonly WordDrill[] = ['rapid', 'free'];
+const NO_COMEBACK: readonly WordDrill[] = ['rapid', 'situation', 'free'];
 
 /** The drills that are asked for in one request each. */
 const BATCHES: readonly WordDrill[][] = [
@@ -55,7 +66,8 @@ const BATCHES: readonly WordDrill[][] = [
 	['reading', 'free'],
 	['fix'],
 	['collocation', 'rapid'],
-	['tiles', 'translate']
+	['tiles', 'translate'],
+	['situation']
 ];
 
 /** The requests that cover `drills`. */
@@ -96,7 +108,7 @@ export type ResultInput = Pick<WordResult, 'outcome' | 'answer' | 'feedback' | '
 
 export interface WordSession {
 	kind: 'word';
-	v: 6;
+	v: 7;
 	round: number;
 	card: WordCard;
 	load: Record<WordDrill, LoadState>;
@@ -125,13 +137,14 @@ export function newWordSession(
 ): WordSession {
 	return {
 		kind: 'word',
-		v: 6,
+		v: 7,
 		round,
 		card,
 		load: {
 			sense: 'pending',
 			reading: 'pending',
 			free: 'pending',
+			situation: 'pending',
 			fix: 'pending',
 			collocation: 'pending',
 			rapid: 'pending',
@@ -220,7 +233,9 @@ export function applyItems(
 	const sentenceOf = (i: WordItem) =>
 		i.drill === 'reading' || i.drill === 'collocation' || i.drill === 'rapid' || i.drill === 'free'
 			? []
-			: [normalizeAnswer(i.sentence)];
+			: i.drill === 'situation'
+				? shownScenario(i).map(normalizeAnswer)
+				: [normalizeAnswer(i.sentence)];
 	const others = [...state.items, ...state.spares].filter((i) => i.drill !== drill);
 	const taken = new Set(others.flatMap(sentenceOf));
 	const place = (have: WordItem[], more: WordItem[]) =>
@@ -398,7 +413,9 @@ export function nextWordRound(state: WordSession): WordSession {
 						? []
 						: i.drill === 'collocation' || i.drill === 'rapid'
 							? shownPhrases(i)
-							: [i.sentence]
+							: i.drill === 'situation'
+								? shownScenario(i)
+								: [i.sentence]
 				)
 			)
 		},

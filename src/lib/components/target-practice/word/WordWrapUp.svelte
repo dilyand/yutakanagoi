@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { brokenSentence } from '$lib/target-practice/word/fix-items';
 	import { freeTask } from '$lib/target-practice/word/free-items';
+	import { situationTask } from '$lib/target-practice/word/situation-items';
 	import {
 		rapidMisses,
 		wordExtras,
@@ -61,6 +62,9 @@
 	{#if session.load.fix === 'failed'}
 		<p class="subtitle">Find and fix was skipped: its sentences couldn't be written.</p>
 	{/if}
+	{#if session.load.situation === 'failed'}
+		<p class="subtitle">The situation reply was skipped: its scenario couldn't be written.</p>
+	{/if}
 	{#if session.load.tiles === 'failed'}
 		<p class="subtitle">Tiles and translate were skipped: their sentences couldn't be written.</p>
 	{/if}
@@ -111,6 +115,14 @@
 							<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
 						{/if}
 						<p>Answer: <JaText text={miss.item.sentence} focus={miss.item.key.text} /></p>
+					{:else if miss.item.drill === 'situation'}
+						<p class="tp-instruction">Reply to this message</p>
+						<p><JaText text={miss.item.message} /></p>
+						<p class="tp-note">{situationTask(miss.item)}</p>
+						{#if miss.answer}
+							<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
+						{/if}
+						<p class="tp-note">One example reply: <JaText text={miss.item.examples[0]} /></p>
 					{:else if miss.item.drill === 'free'}
 						<p class="tp-instruction">{freeTask(miss.item)}</p>
 						{#if miss.answer}

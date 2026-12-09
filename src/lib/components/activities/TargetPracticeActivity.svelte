@@ -9,6 +9,7 @@
 		lookupCard,
 		wordCompose,
 		wordReading,
+		wordSituation,
 		wordFix,
 		wordPartners,
 		wordSense
@@ -333,6 +334,9 @@
 		[drill]: WordDrill[]
 	): Promise<Partial<Record<WordDrill, WordSet>>> {
 		if (drill === 'tiles') return wordCompose(card, seenSentences).then((sets) => ({ ...sets }));
+		if (drill === 'situation') {
+			return wordSituation(card, seenSentences).then((set) => ({ situation: set }));
+		}
 		if (drill === 'collocation') {
 			return wordPartners(card, seenSentences).then((sets) => ({ ...sets }));
 		}
