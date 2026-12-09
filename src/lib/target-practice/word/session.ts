@@ -5,6 +5,8 @@ import type { FreeItem } from './free-items';
 import { shownPhrases } from './partner-items';
 import type { CollocationItem, RapidAnswer, RapidItem } from './partner-items';
 import type { ReadingItem, Rng } from './reading-items';
+import { shownRegister } from './register-items';
+import type { RegisterItem } from './register-items';
 import type { SenseItem } from './sense-items';
 import { shownScenario } from './situation-items';
 import type { SituationItem } from './situation-items';
@@ -25,6 +27,7 @@ export type WordItem =
 	| FixItem
 	| TileItem
 	| TranslateItem
+	| RegisterItem
 	| CollocationItem
 	| RapidItem
 	| FreeItem
@@ -39,6 +42,7 @@ export const DRILL_ORDER: readonly WordDrill[] = [
 	'collocation',
 	'tiles',
 	'translate',
+	'register',
 	'rapid',
 	'situation',
 	'free'
@@ -49,6 +53,7 @@ const LATE_DRILLS: readonly WordDrill[] = [
 	'collocation',
 	'tiles',
 	'translate',
+	'register',
 	'rapid',
 	'situation'
 ];
@@ -67,6 +72,7 @@ const BATCHES: readonly WordDrill[][] = [
 	['fix'],
 	['collocation', 'rapid'],
 	['tiles', 'translate'],
+	['register'],
 	['situation']
 ];
 
@@ -108,7 +114,7 @@ export type ResultInput = Pick<WordResult, 'outcome' | 'answer' | 'feedback' | '
 
 export interface WordSession {
 	kind: 'word';
-	v: 7;
+	v: 8;
 	round: number;
 	card: WordCard;
 	load: Record<WordDrill, LoadState>;
@@ -137,7 +143,7 @@ export function newWordSession(
 ): WordSession {
 	return {
 		kind: 'word',
-		v: 7,
+		v: 8,
 		round,
 		card,
 		load: {
@@ -149,7 +155,8 @@ export function newWordSession(
 			collocation: 'pending',
 			rapid: 'pending',
 			tiles: 'pending',
-			translate: 'pending'
+			translate: 'pending',
+			register: 'pending'
 		},
 		message: '',
 		items: [],
@@ -235,7 +242,9 @@ export function applyItems(
 			? []
 			: i.drill === 'situation'
 				? shownScenario(i).map(normalizeAnswer)
-				: [normalizeAnswer(i.sentence)];
+				: i.drill === 'register'
+					? shownRegister(i).map(normalizeAnswer)
+					: [normalizeAnswer(i.sentence)];
 	const others = [...state.items, ...state.spares].filter((i) => i.drill !== drill);
 	const taken = new Set(others.flatMap(sentenceOf));
 	const place = (have: WordItem[], more: WordItem[]) =>
@@ -415,7 +424,9 @@ export function nextWordRound(state: WordSession): WordSession {
 							? shownPhrases(i)
 							: i.drill === 'situation'
 								? shownScenario(i)
-								: [i.sentence]
+								: i.drill === 'register'
+									? shownRegister(i)
+									: [i.sentence]
 				)
 			)
 		},

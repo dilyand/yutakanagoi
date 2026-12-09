@@ -11,6 +11,7 @@
 	import FreeItem from './FreeItem.svelte';
 	import RapidItem from './RapidItem.svelte';
 	import ReadingItem from './ReadingItem.svelte';
+	import RegisterItem from './RegisterItem.svelte';
 	import SenseItem from './SenseItem.svelte';
 	import SituationItem from './SituationItem.svelte';
 	import TilesItem from './TilesItem.svelte';
@@ -36,6 +37,7 @@
 		fix: 'Find and fix',
 		tiles: 'Tiles',
 		translate: 'Translate',
+		register: 'Register',
 		collocation: 'Partner',
 		rapid: 'Rapid round',
 		free: 'Your sentence',
@@ -90,6 +92,12 @@
 				<TranslateItem
 					{item}
 					{grade}
+					onDone={onResult}
+					onReport={(value) => (response = { id: item!.id, value })}
+				/>
+			{:else if item.drill === 'register'}
+				<RegisterItem
+					{item}
 					onDone={onResult}
 					onReport={(value) => (response = { id: item!.id, value })}
 				/>

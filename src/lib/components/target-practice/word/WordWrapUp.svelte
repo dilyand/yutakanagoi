@@ -65,6 +65,9 @@
 	{#if session.load.situation === 'failed'}
 		<p class="subtitle">The situation reply was skipped: its scenario couldn't be written.</p>
 	{/if}
+	{#if session.load.register === 'failed'}
+		<p class="subtitle">The register question was skipped: its sentences couldn't be written.</p>
+	{/if}
 	{#if session.load.tiles === 'failed'}
 		<p class="subtitle">Tiles and translate were skipped: their sentences couldn't be written.</p>
 	{/if}
@@ -115,6 +118,11 @@
 							<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
 						{/if}
 						<p>Answer: <JaText text={miss.item.sentence} focus={miss.item.key.text} /></p>
+					{:else if miss.item.drill === 'register'}
+						<p class="tp-instruction">Which sentence fits this situation?</p>
+						<p class="tp-cue">{miss.item.situation}</p>
+						<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
+						<p>Answer: <JaText text={miss.item.options.find((o) => o.correct)?.text ?? ''} /></p>
 					{:else if miss.item.drill === 'situation'}
 						<p class="tp-instruction">Reply to this message</p>
 						<p><JaText text={miss.item.message} /></p>
