@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brokenSentence } from '$lib/target-practice/word/fix-items';
+	import { freeTask } from '$lib/target-practice/word/free-items';
 	import {
 		rapidMisses,
 		wordExtras,
@@ -110,6 +111,12 @@
 							<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
 						{/if}
 						<p>Answer: <JaText text={miss.item.sentence} focus={miss.item.key.text} /></p>
+					{:else if miss.item.drill === 'free'}
+						<p class="tp-instruction">{freeTask(miss.item)}</p>
+						{#if miss.answer}
+							<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
+						{/if}
+						<p class="tp-note">One example: <JaText text={miss.item.example} /></p>
 					{:else}
 						<p class="tp-instruction">
 							{TASKS[miss.item.kind]}

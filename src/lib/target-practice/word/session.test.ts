@@ -48,7 +48,7 @@ function item(id: string, kind: ReadingKind = 'type', spare = false): ReadingIte
 function loaded(items: WordItem[], spares: WordItem[] = []): WordSession {
 	const of = (list: WordItem[], drill: WordDrill) => list.filter((i) => i.drill === drill);
 	return (
-		['reading', 'sense', 'fix', 'collocation', 'tiles', 'translate', 'rapid'] as const
+		['reading', 'free', 'sense', 'fix', 'collocation', 'tiles', 'translate', 'rapid'] as const
 	).reduce(
 		(state, drill) =>
 			applyItems(state, drill, { items: of(items, drill), spares: of(spares, drill) }),
@@ -75,6 +75,9 @@ function meaning(id: string, spare = false): SenseItem {
 	};
 }
 
+/** A new session whose free sentence has come (it arrives with the reading items). */
+const fresh = () => applyItems(newWordSession(wordCard), 'free', { items: [], spares: [] });
+
 const right = { outcome: 'correct' as const, answer: 'a' };
 const wrong = { outcome: 'wrong' as const, answer: 'b', feedback: 'why' };
 
@@ -86,12 +89,18 @@ describe('loading', () => {
 		const half = applyItems(fresh, 'reading', { items: [item('r1')], spares: [] });
 		expect(canStartWord(half)).toBe(false);
 		expect(wordLoadState(half)).toBe('pending');
-		expect(canStartWord(applyItems(half, 'sense', nothing))).toBe(true);
+		const noFree = applyItems(half, 'sense', nothing);
+		expect(canStartWord(noFree)).toBe(false);
+		expect(canStartWord(applyItems(noFree, 'free', nothing))).toBe(true);
 		expect(canStartWord(loaded([]))).toBe(false);
 	});
 
 	it('records a failure and reloads only what failed', () => {
-		const ready = applyItems(newWordSession(wordCard), 'reading', nothing);
+		const ready = applyItems(
+			applyItems(newWordSession(wordCard), 'reading', nothing),
+			'free',
+			nothing
+		);
 		const failed = applyLoadFailure(ready, 'sense', 'No network.');
 		expect(wordLoadState(failed)).toBe('failed');
 		expect(failed.message).toBe('No network.');
@@ -190,7 +199,8 @@ describe('another round', () => {
 			'collocation',
 			'tiles',
 			'translate',
-			'rapid'
+			'rapid',
+			'free'
 		]);
 		expect(next.seenForms).toEqual(['form-r1', 'form-r2']);
 		expect(next.seenSentences).toEqual(['m1の文']);
@@ -218,7 +228,7 @@ describe('find and fix, which arrives late', () => {
 		};
 	}
 	const early = (items: WordItem[]) =>
-		(['sense', 'reading', 'collocation', 'tiles', 'translate', 'rapid'] as const).reduce(
+		(['sense', 'reading', 'free', 'collocation', 'tiles', 'translate', 'rapid'] as const).reduce(
 			(state, drill) =>
 				applyItems(state, drill, { items: items.filter((i) => i.drill === drill), spares: [] }),
 			newWordSession(wordCard)
@@ -302,7 +312,7 @@ describe('tiles and translate, asked for together', () => {
 		const tiles = [made('t1', 'tiles'), made('t2', 'tiles')];
 		const translate = [made('e1', 'translate'), made('e2', 'translate')];
 		for (let seed = 1; seed <= 20; seed++) {
-			let state = applyItems(newWordSession(wordCard), 'sense', {
+			let state = applyItems(fresh(), 'sense', {
 				items: [meaning('m1')],
 				spares: []
 			});
@@ -320,7 +330,7 @@ describe('tiles and translate, asked for together', () => {
 	});
 
 	it('does not repeat a sentence another drill already has', () => {
-		let state = applyItems(newWordSession(wordCard), 'sense', {
+		let state = applyItems(fresh(), 'sense', {
 			items: [meaning('m1')],
 			spares: []
 		});
@@ -350,7 +360,7 @@ describe('the rapid round, which comes last', () => {
 
 	it('is played after every other item', () => {
 		for (let seed = 1; seed <= 10; seed++) {
-			let state = applyItems(newWordSession(wordCard), 'sense', {
+			let state = applyItems(fresh(), 'sense', {
 				items: [meaning('m1')],
 				spares: []
 			});
@@ -402,5 +412,64 @@ describe('the rapid round, which comes last', () => {
 		state = recordWordResult(state, right);
 		state = recordWordResult(state, { outcome: 'neutral', answer: '', rapid: answers(true) });
 		expect(wordUngraded(state)).toBe(0);
+	});
+});
+
+describe('the free sentence, which comes at the very end', () => {
+	const free = (id = 'f1') =>
+		({ id, drill: 'free', kind: 'free', form: '厳しい' }) as unknown as WordItem;
+	const rapid = () =>
+		({ id: 'p1', drill: 'rapid', kind: 'rapid', entries: [] }) as unknown as WordItem;
+
+	it('comes with the reading items, in one request, and Start waits for it', () => {
+		expect(batchesFor(['reading', 'free', 'sense'])).toEqual([['sense'], ['reading', 'free']]);
+		let state = applyItems(newWordSession(wordCard), 'sense', {
+			items: [meaning('m1')],
+			spares: []
+		});
+		state = applyItems(state, 'reading', { items: [item('r1')], spares: [] });
+		expect(canStartWord(state)).toBe(false);
+		state = applyItems(state, 'free', { items: [free()], spares: [] });
+		expect(canStartWord(state)).toBe(true);
+	});
+
+	it('plays after the rapid round, whichever arrives first', () => {
+		const base = () => {
+			let state = applyItems(fresh(), 'sense', {
+				items: [meaning('m1')],
+				spares: []
+			});
+			state = applyItems(state, 'reading', { items: [item('r1'), item('r2')], spares: [] });
+			return applyItems(state, 'free', { items: [free()], spares: [] });
+		};
+		for (let seed = 1; seed <= 10; seed++) {
+			// The rapid round arrives after the session has started.
+			const late = applyItems(
+				startWord(base(), seeded(seed)),
+				'rapid',
+				{ items: [rapid()], spares: [] },
+				seeded(seed)
+			);
+			expect(late.queue.slice(-2)).toEqual(['p1', 'f1']);
+			// The rapid round is there at Start.
+			const early = startWord(
+				applyItems(base(), 'rapid', { items: [rapid()], spares: [] }),
+				seeded(seed)
+			);
+			expect(early.queue.slice(-2)).toEqual(['p1', 'f1']);
+		}
+	});
+
+	it('is never a reason for a comeback, and is a miss to review', () => {
+		let state = started([free()]);
+		state = recordWordResult(state, wrong);
+		expect(state.comebacks).toBe(0);
+		expect(state.at).toBe('done');
+		expect(wordMisses(state).map((m) => m.itemId)).toEqual(['f1']);
+	});
+
+	it('remembers its form for another round', () => {
+		const state = started([item('r1'), free()]);
+		expect(nextWordRound(state).seenForms).toEqual(expect.arrayContaining(['厳しい', 'form-r1']));
 	});
 });

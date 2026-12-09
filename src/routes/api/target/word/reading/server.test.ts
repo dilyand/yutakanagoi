@@ -7,6 +7,7 @@ vi.mock('$lib/server/supabase', () => ({ createServiceClient: vi.fn(() => ({})) 
 const mocks = vi.hoisted(() => ({
 	verifyUserExists: vi.fn(),
 	readingSetFor: vi.fn(),
+	freeSetForCard: vi.fn(),
 	recordPracticedTarget: vi.fn(),
 	logError: vi.fn()
 }));
@@ -19,6 +20,9 @@ vi.mock('$lib/server/logger', () => ({ logError: mocks.logError }));
 vi.mock('$lib/server/target-practice/word-reading', () => ({
 	readingSetFor: mocks.readingSetFor
 }));
+vi.mock('$lib/server/target-practice/word-free', () => ({
+	freeSetForCard: mocks.freeSetForCard
+}));
 vi.mock('$lib/server/target-practice/history-repository', () => ({
 	recordPracticedTarget: mocks.recordPracticedTarget
 }));
@@ -29,6 +33,7 @@ import { UserNotFoundError } from '$lib/server/conjugation-auth';
 const wordCard = card('厳しい', 'きびしい', 'severe');
 const valid = { card: wordCard, avoid: ['厳しかった'] };
 const SET = { items: [], spares: [] };
+const FREE = { items: [], spares: [] };
 
 let nextIp = 0;
 function makeEvent({ userId = 1, body = valid }: { userId?: number | null; body?: unknown } = {}) {
@@ -74,16 +79,19 @@ describe('POST /api/target/word/reading', () => {
 		expect(await status(POST(makeEvent()))).toBe(403);
 	});
 
-	it('returns the items and records the target for the session user', async () => {
+	it('returns the items and the free sentence, and records the target for the session user', async () => {
 		mocks.readingSetFor.mockResolvedValue(SET);
+		mocks.freeSetForCard.mockResolvedValue(FREE);
 		const response = await POST(makeEvent({ userId: 7 }));
-		expect(await response.json()).toEqual(SET);
+		expect(await response.json()).toEqual({ ...SET, free: FREE });
 		expect(mocks.readingSetFor).toHaveBeenCalledWith(expect.anything(), wordCard, valid.avoid);
+		expect(mocks.freeSetForCard).toHaveBeenCalledWith(expect.anything(), wordCard, valid.avoid);
 		expect(mocks.recordPracticedTarget).toHaveBeenCalledWith(expect.anything(), 7, wordCard);
 	});
 
 	it('still returns the items when recording fails', async () => {
 		mocks.readingSetFor.mockResolvedValue(SET);
+		mocks.freeSetForCard.mockResolvedValue(FREE);
 		mocks.recordPracticedTarget.mockRejectedValueOnce(new Error('down'));
 		expect(await status(POST(makeEvent()))).toBe(200);
 		expect(mocks.logError).toHaveBeenCalledOnce();

@@ -8,6 +8,7 @@ import { checkRateLimit } from '$lib/server/rate-limit';
 import { requireUserId } from '$lib/server/require-session';
 import { recordPracticedTarget } from '$lib/server/target-practice/history-repository';
 import { parseRequestCard } from '$lib/server/target-practice/request-card';
+import { freeSetForCard } from '$lib/server/target-practice/word-free';
 import { readingSetFor } from '$lib/server/target-practice/word-reading';
 import { targetKey } from '$lib/target-practice/lookup';
 import type { WordCard } from '$lib/target-practice/types';
@@ -40,7 +41,11 @@ export const POST: RequestHandler = async ({ request, getClientAddress, locals }
 		throw e;
 	}
 
-	const set = await readingSetFor(supabase, card, parsedBody.data.avoid);
+	const avoid = parsedBody.data.avoid;
+	const [set, free] = await Promise.all([
+		readingSetFor(supabase, card, avoid),
+		freeSetForCard(supabase, card, avoid)
+	]);
 
 	// Best-effort: a history failure must never cost the learner their session. A word
 	// with nothing to drill is recorded too, so its card stays reachable.
@@ -50,5 +55,6 @@ export const POST: RequestHandler = async ({ request, getClientAddress, locals }
 		await logError('target-practice/word/reading/history', e, { targetKey: targetKey(card) });
 	}
 
-	return json(set);
+	// The free sentence is built by the same dictionary reads, so it rides in this response.
+	return json({ ...set, free });
 };

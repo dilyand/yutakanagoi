@@ -1,6 +1,7 @@
 import { normalizeAnswer } from '../normalize';
 import type { WordCard } from '../types';
 import type { FixItem } from './fix-items';
+import type { FreeItem } from './free-items';
 import { shownPhrases } from './partner-items';
 import type { CollocationItem, RapidAnswer, RapidItem } from './partner-items';
 import type { ReadingItem, Rng } from './reading-items';
@@ -17,7 +18,14 @@ import type { TranslateItem } from './translate-items';
  */
 
 export type WordItem =
-	ReadingItem | SenseItem | FixItem | TileItem | TranslateItem | CollocationItem | RapidItem;
+	| ReadingItem
+	| SenseItem
+	| FixItem
+	| TileItem
+	| TranslateItem
+	| CollocationItem
+	| RapidItem
+	| FreeItem;
 export type WordDrill = WordItem['drill'];
 
 /** Playing order: all of sense in context first, then the rest, mixed. */
@@ -28,17 +36,23 @@ export const DRILL_ORDER: readonly WordDrill[] = [
 	'collocation',
 	'tiles',
 	'translate',
-	'rapid'
+	'rapid',
+	'free'
 ];
 /** The drills Start does not wait for, and that are skipped if they fail. */
 const LATE_DRILLS: readonly WordDrill[] = ['fix', 'collocation', 'tiles', 'translate', 'rapid'];
-/** The drills that come after everything else is played. */
-const TAIL_DRILLS: readonly WordDrill[] = ['rapid'];
+/**
+ * The drills that come after everything else is played, in this order whatever
+ * order they arrive in.
+ */
+const TAIL_DRILLS: readonly WordDrill[] = ['rapid', 'free'];
+/** Drills with no comeback: a fresh item would not be the same kind of test. */
+const NO_COMEBACK: readonly WordDrill[] = ['rapid', 'free'];
 
 /** The drills that are asked for in one request each. */
 const BATCHES: readonly WordDrill[][] = [
 	['sense'],
-	['reading'],
+	['reading', 'free'],
 	['fix'],
 	['collocation', 'rapid'],
 	['tiles', 'translate']
@@ -82,7 +96,7 @@ export type ResultInput = Pick<WordResult, 'outcome' | 'answer' | 'feedback' | '
 
 export interface WordSession {
 	kind: 'word';
-	v: 5;
+	v: 6;
 	round: number;
 	card: WordCard;
 	load: Record<WordDrill, LoadState>;
@@ -111,12 +125,13 @@ export function newWordSession(
 ): WordSession {
 	return {
 		kind: 'word',
-		v: 5,
+		v: 6,
 		round,
 		card,
 		load: {
 			sense: 'pending',
 			reading: 'pending',
+			free: 'pending',
 			fix: 'pending',
 			collocation: 'pending',
 			rapid: 'pending',
@@ -165,7 +180,10 @@ function weave(
 	for (const id of ids) {
 		const drill = drillOf(id)!;
 		if (TAIL_DRILLS.includes(drill)) {
-			mixed.push(id);
+			// Behind every tail item of its own rank or earlier.
+			const rank = TAIL_DRILLS.indexOf(drill);
+			const later = mixed.findIndex((m) => TAIL_DRILLS.indexOf(drillOf(m)!) > rank);
+			mixed.splice(later < 0 ? mixed.length : later, 0, id);
 			continue;
 		}
 		const end = tailStart(mixed, drillOf);
@@ -200,7 +218,7 @@ export function applyItems(
 ): WordSession {
 	// The sets are written apart, so the same sentence could come twice.
 	const sentenceOf = (i: WordItem) =>
-		i.drill === 'reading' || i.drill === 'collocation' || i.drill === 'rapid'
+		i.drill === 'reading' || i.drill === 'collocation' || i.drill === 'rapid' || i.drill === 'free'
 			? []
 			: [normalizeAnswer(i.sentence)];
 	const others = [...state.items, ...state.spares].filter((i) => i.drill !== drill);
@@ -259,8 +277,9 @@ export function canStartWord(state: WordSession): boolean {
 
 export function startWord(state: WordSession, rng: Rng = Math.random): WordSession {
 	if (!canStartWord(state)) return state;
-	const early = state.items.filter((i) => !LATE_DRILLS.includes(i.drill)).map((i) => i.id);
-	const late = state.items.filter((i) => LATE_DRILLS.includes(i.drill)).map((i) => i.id);
+	const last = (i: WordItem) => LATE_DRILLS.includes(i.drill) || TAIL_DRILLS.includes(i.drill);
+	const early = state.items.filter((i) => !last(i)).map((i) => i.id);
+	const late = state.items.filter(last).map((i) => i.id);
 	const queue = weave(early, late, (id) => findItem(state, id)?.drill, 0, rng);
 	return { ...state, at: 'item', queue, pos: 0 };
 }
@@ -285,7 +304,12 @@ export function recordWordResult(state: WordSession, result: ResultInput): WordS
 	const results = [...state.results, { itemId: item.id, ...result, extra }];
 
 	let { queue, comebacks } = state;
-	if (result.outcome === 'wrong' && !result.rapid && !extra && comebacks < MAX_COMEBACKS) {
+	if (
+		result.outcome === 'wrong' &&
+		!NO_COMEBACK.includes(item.drill) &&
+		!extra &&
+		comebacks < MAX_COMEBACKS
+	) {
 		const unused = state.spares.filter((s) => s.drill === item.drill && !queue.includes(s.id));
 		const spare = unused.find((s) => s.kind === item.kind) ?? unused[0];
 		if (spare) {
@@ -365,12 +389,12 @@ export function nextWordRound(state: WordSession): WordSession {
 		{
 			forms: keep(
 				state.seenForms,
-				shown.flatMap((i) => (i.drill === 'reading' ? [i.form] : []))
+				shown.flatMap((i) => (i.drill === 'reading' || i.drill === 'free' ? [i.form] : []))
 			),
 			sentences: keep(
 				state.seenSentences,
 				shown.flatMap((i) =>
-					i.drill === 'reading'
+					i.drill === 'reading' || i.drill === 'free'
 						? []
 						: i.drill === 'collocation' || i.drill === 'rapid'
 							? shownPhrases(i)

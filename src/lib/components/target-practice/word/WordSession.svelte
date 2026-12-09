@@ -8,6 +8,7 @@
 	import FlagButton from '../FlagButton.svelte';
 	import CollocationItem from './CollocationItem.svelte';
 	import FixItem from './FixItem.svelte';
+	import FreeItem from './FreeItem.svelte';
 	import RapidItem from './RapidItem.svelte';
 	import ReadingItem from './ReadingItem.svelte';
 	import SenseItem from './SenseItem.svelte';
@@ -35,7 +36,8 @@
 		tiles: 'Tiles',
 		translate: 'Translate',
 		collocation: 'Partner',
-		rapid: 'Rapid round'
+		rapid: 'Rapid round',
+		free: 'Your sentence'
 	};
 
 	let item = $derived(currentWordItem(session));
@@ -84,6 +86,13 @@
 				/>
 			{:else if item.drill === 'translate'}
 				<TranslateItem
+					{item}
+					{grade}
+					onDone={onResult}
+					onReport={(value) => (response = { id: item!.id, value })}
+				/>
+			{:else if item.drill === 'free'}
+				<FreeItem
 					{item}
 					{grade}
 					onDone={onResult}

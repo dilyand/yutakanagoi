@@ -58,7 +58,7 @@ export function parseSnapshot(
 	if (!isRec(parsed) || parsed.v !== SNAPSHOT_VERSION || parsed.userId !== userId) return null;
 	if (typeof parsed.savedAt !== 'number' || now - parsed.savedAt > SNAPSHOT_TTL_MS) return null;
 	const state = parsed.state;
-	if (!isRec(state) || state.v !== (state.kind === 'word' ? 5 : 1)) return null;
+	if (!isRec(state) || state.v !== (state.kind === 'word' ? 6 : 1)) return null;
 
 	const cardType = isRec(state.card) ? state.card.type : undefined;
 	const type = TARGET_TYPES.find((t) => t === cardType);

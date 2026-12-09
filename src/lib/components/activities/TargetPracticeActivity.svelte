@@ -336,12 +336,11 @@
 		if (drill === 'collocation') {
 			return wordPartners(card, seenSentences).then((sets) => ({ ...sets }));
 		}
+		if (drill === 'reading') {
+			return wordReading(card, seenForms).then(({ free, ...reading }) => ({ reading, free }));
+		}
 		const one: Promise<WordSet> =
-			drill === 'reading'
-				? wordReading(card, seenForms)
-				: drill === 'sense'
-					? wordSense(card, seenSentences)
-					: wordFix(card, seenSentences);
+			drill === 'sense' ? wordSense(card, seenSentences) : wordFix(card, seenSentences);
 		return one.then((set) => ({ [drill]: set }));
 	}
 

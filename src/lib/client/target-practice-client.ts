@@ -7,6 +7,7 @@ import type { Card, TargetType, WordCard } from '$lib/target-practice/types';
 import type { ComposeSet } from '$lib/target-practice/word/compose';
 import type { FixSet } from '$lib/target-practice/word/fix-items';
 import type { PartnerSet } from '$lib/target-practice/word/partner-items';
+import type { FreeSet } from '$lib/target-practice/word/free-items';
 import type { ReadingSet } from '$lib/target-practice/word/reading-items';
 import type { SenseSet } from '$lib/target-practice/word/sense-items';
 
@@ -73,8 +74,11 @@ export function wordPartners(card: WordCard, avoid: string[]): Promise<PartnerSe
 	return apiPost('/api/target/word/partners', { card, avoid });
 }
 
-/** The Word session's reading items: built from the dictionary, no model call. */
-export function wordReading(card: WordCard, avoid: string[]): Promise<ReadingSet> {
+/** The Word session's reading items and free-sentence item: built from the dictionary, no model call. */
+export function wordReading(
+	card: WordCard,
+	avoid: string[]
+): Promise<ReadingSet & { free: FreeSet }> {
 	return apiPost('/api/target/word/reading', { card, avoid });
 }
 
