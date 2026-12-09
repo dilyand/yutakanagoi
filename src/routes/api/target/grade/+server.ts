@@ -21,6 +21,8 @@ const WINDOW_MS = 5 * 60 * 1000;
 // Everything here round-trips through the client, so it is bounded; the card is
 // re-validated by parseRequestCard.
 const text = () => z.string().max(300);
+// A situation reply's task holds the sense, the English line and the message.
+const task = () => z.string().max(800);
 const answers = () => z.array(z.string().max(200)).max(12);
 
 const GradeInputSchema = z.discriminatedUnion('mode', [
@@ -42,7 +44,7 @@ const GradeInputSchema = z.discriminatedUnion('mode', [
 	}),
 	z.object({
 		mode: z.literal('use'),
-		instruction: text(),
+		instruction: task(),
 		sentence: text(),
 		expected: answers(),
 		free: z.boolean(),

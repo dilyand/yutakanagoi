@@ -133,6 +133,19 @@ describe('POST /api/target/grade', () => {
 		).toBe(400);
 	});
 
+	it('takes the long task of a situation reply, but not an unbounded one', async () => {
+		mocks.verifyUserExists.mockResolvedValue(undefined);
+		mocks.gradeAnswers.mockResolvedValue({ status: 'ok', results: [null] });
+		const long = { ...use, instruction: 'あ'.repeat(600) };
+		expect(await status(POST(makeEvent({ body: { type: 'grammar', card, items: [long] } })))).toBe(
+			200
+		);
+		const huge = { ...use, instruction: 'あ'.repeat(801) };
+		expect(await status(POST(makeEvent({ body: { type: 'grammar', card, items: [huge] } })))).toBe(
+			400
+		);
+	});
+
 	it('limits bursts per IP with 429', async () => {
 		mocks.verifyUserExists.mockResolvedValue(undefined);
 		mocks.gradeAnswers.mockResolvedValue({ status: 'ok', results: [null] });
