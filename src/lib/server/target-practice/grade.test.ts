@@ -121,6 +121,62 @@ describe('gradeAnswers', () => {
 	});
 });
 
+describe('gradeAnswers: outright grading', () => {
+	const outright: GradeInput = {
+		mode: 'use',
+		instruction: 'Reply to your friend, casually.',
+		sentence: '',
+		expected: [],
+		free: false,
+		learnerAnswer: '厳しいかも',
+		splitCorrection: true,
+		outright: true
+	};
+
+	it('asks the review model alone, with no first grader and no second look', async () => {
+		const parse = modelReturns({
+			results: [{ correct: false, feedback: 'Too stiff.', correction: '厳しいかも' }]
+		});
+		const out = await gradeAnswers(supabase, 7, card, [outright]);
+		expect(out).toEqual({
+			status: 'ok',
+			results: [{ correct: false, feedback: 'Too stiff.', correction: '厳しいかも' }]
+		});
+		expect(parse).toHaveBeenCalledTimes(1);
+		const args = parse.mock.calls[0][0];
+		expect(args.model).toBe('claude-opus-5-5');
+		expect(args.thinking).toEqual({ type: 'adaptive', display: 'omitted' });
+		expect(args.output_config.effort).toBe('low');
+		expect(reviewRejections).not.toHaveBeenCalled();
+		expect(callClaudeMock).toHaveBeenCalledWith(expect.objectContaining({ maxRetries: 0 }));
+	});
+
+	it('keeps the correction apart from the feedback for an item that asks for it', () => {
+		const { system, user } = gradePrompt(card, [outright]);
+		expect(system).toContain('Keep the correction apart');
+		expect(user).toContain('Keep the correction apart.');
+	});
+
+	it('a list with any ordinary item takes the ordinary path', async () => {
+		const parse = modelReturns({
+			results: [
+				{ correct: true, feedback: 'a' },
+				{ correct: true, feedback: 'b' }
+			]
+		});
+		await gradeAnswers(supabase, 7, card, [outright, inputs[0]]);
+		expect(parse.mock.calls[0][0].model).toBe('claude-sonnet-5');
+	});
+
+	it('fails neutral, never correct, when the answer is unusable', async () => {
+		modelReturns({ results: [{ correct: true }] });
+		expect(await gradeAnswers(supabase, 7, card, [outright])).toEqual({
+			status: 'ok',
+			results: [null]
+		});
+	});
+});
+
 describe('gradeAnswers: the second look at rejections', () => {
 	const bad = {
 		results: [

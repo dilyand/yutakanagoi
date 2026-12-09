@@ -38,6 +38,10 @@ export type GradeInput =
 			expected: string[];
 			free: boolean;
 			learnerAnswer: string;
+			/** A second try follows: the feedback says what is wrong, the correction comes apart. */
+			splitCorrection?: boolean;
+			/** Open-ended: the review model grades it in one call, with no first grader. */
+			outright?: boolean;
 	  };
 
 export interface GradeVerdict {
@@ -50,7 +54,15 @@ export interface GradeVerdict {
 
 /** Whether the feedback must leave the answer out, because the learner may try again. */
 export function splitsCorrection(input: GradeInput): boolean {
-	return input.mode === 'tiles' || (input.mode === 'typed' && input.splitCorrection === true);
+	return (
+		input.mode === 'tiles' ||
+		((input.mode === 'typed' || input.mode === 'use') && input.splitCorrection === true)
+	);
+}
+
+/** Graded by the review model alone (situation reply, free sentence). */
+export function gradesOutright(input: GradeInput): boolean {
+	return input.mode === 'use' && input.outright === true;
 }
 
 export function correctionOf(raw: unknown): { correction?: string } {

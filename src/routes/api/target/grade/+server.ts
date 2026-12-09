@@ -46,7 +46,9 @@ const GradeInputSchema = z.discriminatedUnion('mode', [
 		sentence: text(),
 		expected: answers(),
 		free: z.boolean(),
-		learnerAnswer: text()
+		learnerAnswer: text(),
+		splitCorrection: z.boolean().optional(),
+		outright: z.boolean().optional()
 	})
 ]);
 

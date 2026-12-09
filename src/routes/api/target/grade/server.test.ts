@@ -120,6 +120,19 @@ describe('POST /api/target/grade', () => {
 		expect(items).toEqual([typed, use]);
 	});
 
+	it('passes the split and outright flags of a use item through', async () => {
+		mocks.verifyUserExists.mockResolvedValueOnce(undefined);
+		mocks.gradeAnswers.mockResolvedValueOnce({ status: 'ok', results: [null] });
+		const flagged = { ...use, splitCorrection: true, outright: true };
+		await POST(makeEvent({ userId: 7, body: { type: 'grammar', card, items: [flagged] } }));
+		expect(mocks.gradeAnswers.mock.calls[0][3]).toEqual([flagged]);
+		expect(
+			await status(
+				POST(makeEvent({ body: { type: 'grammar', card, items: [{ ...use, outright: 'yes' }] } }))
+			)
+		).toBe(400);
+	});
+
 	it('limits bursts per IP with 429', async () => {
 		mocks.verifyUserExists.mockResolvedValue(undefined);
 		mocks.gradeAnswers.mockResolvedValue({ status: 'ok', results: [null] });
