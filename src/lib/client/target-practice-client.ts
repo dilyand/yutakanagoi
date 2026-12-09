@@ -9,6 +9,7 @@ import type { FixSet } from '$lib/target-practice/word/fix-items';
 import type { PartnerSet } from '$lib/target-practice/word/partner-items';
 import type { FreeSet } from '$lib/target-practice/word/free-items';
 import type { ReadingSet } from '$lib/target-practice/word/reading-items';
+import type { RegisterSet } from '$lib/target-practice/word/register-items';
 import type { SituationSet } from '$lib/target-practice/word/situation-items';
 import type { SenseSet } from '$lib/target-practice/word/sense-items';
 
@@ -73,6 +74,11 @@ export function wordCompose(card: WordCard, avoid: string[]): Promise<ComposeSet
 /** The Word session's situation reply: a scenario written and checked by models. */
 export function wordSituation(card: WordCard, avoid: string[]): Promise<SituationSet> {
 	return apiPost('/api/target/word/situation', { card, avoid });
+}
+
+/** The Word session's register-fit question (only for a word with a register tag): written and checked by models. */
+export function wordRegister(card: WordCard, avoid: string[]): Promise<RegisterSet> {
+	return apiPost('/api/target/word/register', { card, avoid });
 }
 
 /** The Word session's collocation and rapid-round items: written and checked together. */
