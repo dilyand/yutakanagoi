@@ -127,6 +127,7 @@ describe('checkRegister', () => {
 			expect(c.item).toMatchObject({ drill: 'register', tag: 'hum', gloss: 'to call on' });
 			expect(c.item.why).toContain('いらっしゃる');
 			expect(c.item.why).toContain('humble');
+			if (slot.polarity === 'fits') expect(c.item.why).toContain('honorific counterpart');
 		}
 	});
 

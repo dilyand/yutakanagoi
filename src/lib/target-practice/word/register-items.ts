@@ -143,7 +143,8 @@ export const REGISTER_RULES: Record<RegisterTag, TagRule> = {
 		why: {
 			fits: (t, g, e) =>
 				`「${t}」 (${g}) is honorific: it raises the other person, so it is for what THEY ` +
-				`do or have. 「${e}」 does not do that.`,
+				`do or have. 「${e}」 is the humble counterpart, which lowers your own side, so it is ` +
+				`wrong for them.`,
 			clash: (t, g, e) =>
 				`「${t}」 (${g}) is honorific: it raises the other person, never your own side. ` +
 				`For yourself the word is 「${e}」.`
@@ -165,7 +166,8 @@ export const REGISTER_RULES: Record<RegisterTag, TagRule> = {
 		why: {
 			fits: (t, g, e) =>
 				`「${t}」 (${g}) is humble: it lowers YOUR OWN action toward the other person. ` +
-				`「${e}」 does not do that.`,
+				`「${e}」 is the honorific counterpart, which raises the other person, so it is ` +
+				`wrong for your own action.`,
 			clash: (t, g, e) =>
 				`「${t}」 (${g}) is humble: only for your own actions, never the other person's. ` +
 				`For them the word is 「${e}」.`

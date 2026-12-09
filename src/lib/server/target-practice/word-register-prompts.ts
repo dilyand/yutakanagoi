@@ -70,9 +70,21 @@ function instruction(p: RegisterPlan): string {
 		p.polarity === 'fits'
 			? 'The target word FITS the situation (so "withTarget" is the right sentence and "withOther" is clearly out of place).'
 			: 'The target word does NOT FIT the situation (so "withTarget" is the one clearly out of place and "withOther" is right).';
+	// A plain word to a boss is not CLEARLY wrong; an honorific or humble word pointed at the
+	// wrong person is. Checked live: with plain alternatives, "fits" pairs were nearly all dropped.
+	const direction =
+		p.tag === 'hon'
+			? ' Make "withOther" use the OPPOSITE-direction word, not merely a plainer one: the humble ' +
+				'word for the same thing (for a family word like お父さん, the word for your own family, ' +
+				'like 父), so that exactly one sentence points the respect at the right person.'
+			: p.tag === 'hum'
+				? ' Make "withOther" use the OPPOSITE-direction word, not merely a plainer one: the ' +
+					'honorific word for the same action, so that exactly one sentence points the respect ' +
+					'at the right person.'
+				: '';
 	return (
 		`Scenario ${p.n}: sense ${p.senseId} (“${p.gloss}”); the dictionary marks it as ${label}. ` +
-		`Kind of scene: ${p.scene}. ${fit}`
+		`Kind of scene: ${p.scene}. ${fit}${direction}`
 	);
 }
 

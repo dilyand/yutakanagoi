@@ -134,6 +134,19 @@ describe('the prompts', () => {
 		expect(system).toContain('never say which word');
 	});
 
+	it('ask for the opposite-direction word for honorific and humble targets only', () => {
+		const text = (tag: 'hum' | 'hon' | 'col') =>
+			registerPrompt(
+				wordCard,
+				planRegister([{ senseId: 1, gloss: 'to call on', tag }], seeded()),
+				[]
+			).user;
+		expect(text('hum')).toContain('OPPOSITE-direction word');
+		expect(text('hum')).toContain('honorific word for the same action');
+		expect(text('hon')).toContain('humble');
+		expect(text('col')).not.toContain('OPPOSITE-direction');
+	});
+
 	it('show the checker the shuffled order and which sentence is meant to be right', () => {
 		const needs = answerStems(wordCard, humble);
 		const raw = plan.map((p) => ({
