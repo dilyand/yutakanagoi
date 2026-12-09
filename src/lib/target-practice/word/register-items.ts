@@ -64,11 +64,6 @@ interface TagRule {
 	why: Record<Polarity, (t: string, g: string, e: string) => string>;
 }
 
-const CASUAL_FITS = [
-	'talking with a close friend',
-	'chatting with family at home',
-	'messaging a classmate of your own age'
-];
 const FORMAL_PEOPLE = [
 	'talking to your boss',
 	'talking to a customer',
@@ -76,15 +71,19 @@ const FORMAL_PEOPLE = [
 	'talking to a teacher you do not know well'
 ];
 
+/**
+ * Casual tags are tested one way only: the target clashes in a formal situation. The
+ * other way ("it fits among friends") never survived the second reader: the neutral
+ * alternative is only a little stiff among friends, not clearly wrong (checked live, 0 of 2).
+ * The cost: for these words the right answer is the sentence without the target.
+ */
 function casual(label: string): TagRule {
 	return {
 		label,
-		polarities: ['fits', 'clash'],
-		scenes: { fits: CASUAL_FITS, clash: FORMAL_PEOPLE },
+		polarities: ['clash'],
+		scenes: { clash: FORMAL_PEOPLE },
 		why: {
-			fits: (t, g, e) =>
-				`「${t}」 (${g}) is ${label} in the dictionary, so it suits relaxed talk like this; ` +
-				`the neutral 「${e}」 is stiff here.`,
+			fits: () => '',
 			clash: (t, g, e) =>
 				`「${t}」 (${g}) is ${label} in the dictionary: too casual for this situation, ` +
 				`which calls for the neutral or polite 「${e}」.`

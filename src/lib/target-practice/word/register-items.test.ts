@@ -62,11 +62,11 @@ describe('planRegister', () => {
 	const col: RegisterSense = { senseId: 1, gloss: 'dangerous', tag: 'col' };
 
 	it('asks for three scenes, alternating the polarity when the tag allows both', () => {
-		const plan = planRegister([col], seeded());
+		const plan = planRegister([{ ...col, tag: 'hum' }], seeded());
 		expect(plan.map((p) => p.n)).toEqual([1, 2, 3]);
 		expect(plan[0].polarity).not.toBe(plan[1].polarity);
 		for (const p of plan) {
-			expect(REGISTER_RULES.col.scenes[p.polarity]).toContain(p.scene);
+			expect(REGISTER_RULES.hum.scenes[p.polarity]).toContain(p.scene);
 		}
 	});
 
@@ -89,6 +89,11 @@ describe('planRegister', () => {
 	it('keeps to the one polarity a tag allows', () => {
 		const derog = planRegister([{ ...col, tag: 'derog' }], seeded());
 		expect(new Set(derog.map((p) => p.polarity))).toEqual(new Set(['clash']));
+		for (const tag of ['col', 'sl', 'fam', 'vulg'] as const) {
+			const casual = planRegister([{ ...col, tag }], seeded());
+			expect(new Set(casual.map((p) => p.polarity))).toEqual(new Set(['clash']));
+			expect(casual.every((p) => REGISTER_RULES[tag].scenes.clash!.includes(p.scene))).toBe(true);
+		}
 		const pol = planRegister([{ ...col, tag: 'pol' }], seeded());
 		expect(new Set(pol.map((p) => p.polarity))).toEqual(new Set(['fits']));
 	});
