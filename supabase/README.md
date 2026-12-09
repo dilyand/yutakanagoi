@@ -187,7 +187,7 @@ null`, so a row still awaiting publish, or one flagged bad in-app, can't
   `src/lib/shadowing/rating.ts`), not self-reported — plus `replays`, which
   doesn't affect grading but is recorded as a behavioral signal.
 - `target_practice_history` / `target_practice_flags` / `target_practice_usage` —
-  for the target-practice activity (4th activity, 3.2.0; design in the
+  for the target-practice activity (5th activity, 3.3.0; design in the
   gitignored `notes/target-practice-design.md`). The activity is
   learner-led and keeps **no progress or Leitner state**; these three are
   its only tables. All plain FKs to `users(id)`, no `ON DELETE CASCADE`

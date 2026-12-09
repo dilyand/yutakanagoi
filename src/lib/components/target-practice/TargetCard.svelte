@@ -6,7 +6,7 @@
 	// The Notice phase (design doc §4): the confirmed card plus its model
 	// sentences, ungraded, shown one section at a time so each fits on one screen.
 	// The card schema carries no kana line, so these sentences have no reading
-	// toggle (accepted for 3.2.0; the flag button is the error path).
+	// toggle (accepted for 3.3.0; the flag button is the error path).
 	let { card }: { card: Card } = $props();
 
 	let index = $state(0);

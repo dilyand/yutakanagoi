@@ -42,7 +42,8 @@ one user's data and another's.
 
 Three activities share the `users` table but otherwise keep separate
 schemas (a fourth, shadowing radio, has none — it reads the shadowing
-drill's library, see "Shadowing radio" below) — see `supabase/README.md`
+drill's library, see "Shadowing radio" below; a fifth, target practice,
+has no progress state — see its bullet below) — see `supabase/README.md`
 for full table definitions and constraints (don't duplicate that detail
 here):
 
@@ -116,6 +117,14 @@ here):
   vocab/conjugation, where a tracked word never leaves its master list,
   but not here). The shadowing radio activity reads this same library
   read-only — see "Shadowing radio" below.
+- **Target practice**: learner-led, with no spaced repetition and no
+  progress or box state, so it does not use `drill-algorithm.ts` at all.
+  Three small tables — `target_practice_history` (recent targets with their
+  stored card, 30 per user), `target_practice_flags` (flag-button reports)
+  and `target_practice_usage` (per-user, per-UTC-day circuit-breaker
+  counters) — plus `dictionary_entries`, a slimmed JMdict copy that is
+  shared reference data, not per-user, and that Word lookup reads. See
+  "Target practice" below.
 
 ### Activities
 
@@ -187,6 +196,77 @@ another pass, until Stop.
   Unit tests: `radio-playlist.test.ts`, `radio-sequencer.test.ts`, the two
   `radio/*/server.test.ts` files and `shadowing-repository.test.ts`; the
   component itself has no unit tests, so check it in a browser.
+
+### Target practice
+
+`TargetPracticeActivity.svelte` (registry id `target-practice`): the
+learner names a target, confirms what was meant, reads its card, and drills
+a short generated session on it. Target types are `word`, `grammar`,
+`kanji`, `set_phrase` and `contrast`; the picker offers only the types in
+`BUILT_TYPES` (`src/lib/target-practice/input-guidance.ts`). Word is the
+finished type. Grammar is built but unreleased — it is offered only while
+`grammar` is in `BUILT_TYPES` — and the other three have no session yet.
+There is no scoring history: the session is practice, not progress.
+
+- **Lookup**: `/api/target/lookup/candidates` then `/card` (kind `lookup`
+  in the usage counter). Word candidates come from `dictionary_entries`
+  with no model call, and the card's senses are read from it by entry id;
+  other types ask Claude, and code validates the result
+  (`validate-card.ts`). A confirmed card is stored in
+  `target_practice_history`, so relaunching a recent target skips lookup.
+  The table is loaded by `npm run dictionary:import` (see
+  `supabase/README.md`), which a local setup needs before Word lookup
+  works.
+- **Word session** (its own path: `src/lib/target-practice/word/`, with
+  `session.ts` as the state machine, and `WordSession.svelte`): one running
+  list of items from up to ten drills — sense in context, reading,
+  find & fix, collocation, tiles, translate, register fit, rapid round,
+  situation reply and a free sentence — with no phases: sense in
+  context first, then the other drills mixed, then the rapid round, the
+  situation reply and the free sentence (`DRILL_ORDER`).
+  A drill that does not apply to the word is simply left out, so session
+  length varies. Items arrive in sets, each from its own route under
+  `/api/target/word/*` (`sense`, `reading`, `fix`, `partners`, `compose`
+  for tiles and translate, `register`, `situation`); reading and the free
+  sentence are built by code from the dictionary with no model call. Start
+  waits only for the first sets; a later set joins the unplayed part when
+  it arrives, and one that fails is skipped (the end screen says so).
+  "Another round" asks for a fresh bank that avoids sentences already seen.
+- **Writing and checking**: a set is written by the Sonnet model
+  (`GRADING_MODEL`), then checked by the Opus model (`REVIEW_MODEL`) and by
+  deterministic code in the matching `src/lib/target-practice/word/*-items.ts`
+  module. Items that fail are dropped and logged to `error_events` (read
+  them with `npm run logs:errors`), so a set can come back short; a set
+  that ends with nothing is skipped.
+  The distractors and wrong spellings are built so no option stands out
+  (for example, real homophones plus same-sounding kanji swapped in).
+- **Grammar session** (the original phase-based path, still used by
+  Grammar and by the unbuilt types): `skeleton.ts` fixes the phases,
+  `/api/target/generate` writes them in two stages (`generate.ts`,
+  `generation-prompts.ts`), and `validate-items.ts` checks them against
+  the card. `skeletonFor` and `generationPrompt` refuse a Word card, and
+  the route answers 400 for `type: 'word'`.
+- **Grading**: `/api/target/grade`. Typed answers are matched
+  deterministically first (`grading.ts`, `normalize.ts`), then judged by
+  Claude, with an Opus second look at a rejection. Free-sentence and
+  situation answers have no exact answer, so they are judged outright by
+  the Opus model, with tone counted as part of the task. A grading call blocked by the usage limit degrades to
+  a neutral "couldn't check" instead of an error.
+- **Persistence**: a session is plain JSON, and the same object is the
+  resume snapshot kept in localStorage (`src/lib/client/target-practice-storage.ts`,
+  `snapshot.ts`). A snapshot in the old phase-based Word shape is rejected
+  rather than resumed.
+- **Cost guardrails**: every Claude call goes through `callClaude`
+  (`src/lib/server/target-practice/claude-call.ts`), which reserves against
+  the persisted per-user, per-UTC-day counters (`usage.ts` holds the limits:
+  15 lookups and 60k output tokens a day, with no session cap). The ceiling
+  counts output tokens only, and prompts are input-heavy, so real spend is
+  a few times what the counter shows; it is a circuit breaker for a bug,
+  not a bill. A session costs roughly 5-6k output tokens. Setting
+  `TARGET_PRACTICE_ENABLED=false` switches the whole activity off.
+- **Flags**: the flag button on any card or item posts to
+  `/api/target/flag`; read them with `npm run logs:flags`. They are for
+  tuning prompts, not a per-item fix queue.
 
 ### The `ingest/` tool
 
@@ -272,6 +352,11 @@ output. There's no chunk-cutting or boundary-detection step — see
   already does the same — an activity-specific transition function reusing
   `nextBox4Streak` from `drill-algorithm.ts`, rather than that module's
   binary-correct/incorrect `applyOutcome`).
+- `src/lib/target-practice/` (pure: cards, validators, the Word session
+  and its `*-items.ts` modules, grading helpers) and
+  `src/lib/server/target-practice/` (Claude calls, prompts, repositories,
+  usage limits) — see "Target practice" above. Nothing there touches
+  `drill-algorithm.ts`.
 - `src/hooks.server.ts` — sets security headers
   (`Strict-Transport-Security`, `Permissions-Policy`) and the
   `handleError` hook (logs unexpected errors to both `console.error` and
