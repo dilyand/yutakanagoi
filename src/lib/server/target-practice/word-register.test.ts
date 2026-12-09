@@ -102,11 +102,14 @@ describe('registerSetFor', () => {
 		});
 	});
 
-	it('is an error when nothing passes the checker', async () => {
-		models(() => false);
-		await expect(registerSetFor(supabase, 1, wordCard, [], seeded())).rejects.toBeInstanceOf(
-			RegisterBatchError
-		);
+	it('gives an empty set, not an error, when the checker drops every pair, and logs why', async () => {
+		const sent = models(() => false);
+		expect(await registerSetFor(supabase, 1, wordCard, [], seeded())).toEqual({
+			items: [],
+			spares: []
+		});
+		expect(sent).toHaveLength(2);
+		expect(mocks.logError).toHaveBeenCalledOnce();
 	});
 
 	it('is an error, before the checker, when every pair breaks a code rule', async () => {

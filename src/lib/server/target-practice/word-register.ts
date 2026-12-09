@@ -32,7 +32,10 @@ import { wordEntries } from './word-reading';
  * The register-fit pair for one session: one call writes three scenarios, one call
  * to the review model checks them. Fails CLOSED, like the other model-written
  * drills: a pair the checker doubts is not played. A word whose dictionary entry
- * carries no usable register tag gets nothing, and no model call is made.
+ * carries no usable register tag gets nothing, and no model call is made. When the
+ * checker drops EVERY pair the answer is an empty set, not an error: its verdict is
+ * about the word (お父さん is barely honorific), so a retry would cost two more calls
+ * to hear the same thing. Pairs that break a code rule are an error, a writer failure.
  */
 
 const GENERATE_MAX_TOKENS = 2000;
@@ -116,6 +119,5 @@ export async function registerSetFor(
 		RegisterCheckResult.parse(verdicts.parsed_output).results
 	);
 	await report([...dropped, ...checked.dropped]);
-	if (checked.kept.length === 0) throw new RegisterBatchError();
 	return registerSet(checked.kept);
 }
