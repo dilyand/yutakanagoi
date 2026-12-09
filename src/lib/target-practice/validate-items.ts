@@ -1,4 +1,4 @@
-import { parseTag, isRequiredTag, tagProblem } from './distractor-tags';
+import { isRequiredTag, tagProblem } from './distractor-tags';
 import {
 	countBlanks,
 	fillBlank,
@@ -249,10 +249,6 @@ function itemProblem(card: Card, item: Item, spec: PhaseSpec[], stage?: 1 | 2): 
 					? tilesProblem(item)
 					: claudeProblem(item);
 	if (kindProblem) return kindProblem;
-	if (item.kind === 'typed') {
-		const bare = bareTargetProblem(card, item);
-		if (bare) return bare;
-	}
 
 	return coverageProblem(card, item) ?? targetPresenceProblem(card, item);
 }
@@ -291,8 +287,6 @@ function mcProblem(card: Card, item: McItem): string | null {
 	const correct = options.filter((o) => o.correct).length;
 	if (correct !== 1) return `mc_correct_count: ${correct} correct options, need exactly 1`;
 
-	const senseIds = card.type === 'word' ? card.senses.map((s) => s.id) : [];
-	const ownSense = item.coverage?.startsWith('sense:') ? item.coverage.slice(6) : undefined;
 	let hasRequired = false;
 	for (const o of options) {
 		if (o.correct) {
@@ -306,18 +300,9 @@ function mcProblem(card: Card, item: McItem): string | null {
 		}
 		const problem = tagProblem(card.type, o.tag);
 		if (problem) return `bad_tag: ${problem}`;
-		const { name, param } = parseTag(o.tag);
-		if (name === 'other_sense') {
-			if (!senseIds.map(String).includes(param ?? ''))
-				return `bad_tag: other_sense:${param} is not a sense on the card`;
-			if (param === ownSense) return `bad_tag: other_sense:${param} is the item's own sense`;
-		}
 		if (isRequiredTag(card.type, o.tag)) hasRequired = true;
 	}
-	// A one-sense Word has no "other sense" to misapply, so the required tag
-	// cannot exist there; its distractors are context/opposite/unrelated.
-	const requiredTagPossible = !(card.type === 'word' && card.senses.length === 1);
-	if (item.phase === 'understand' && requiredTagPossible && !hasRequired) {
+	if (item.phase === 'understand' && !hasRequired) {
 		return `missing_required_tag: needs a valid-meaning-wrong-place distractor (${card.type})`;
 	}
 	return null;
@@ -364,24 +349,6 @@ function typedProblem(item: TypedItem): string | null {
 	// it. (A cue in another script — the reading of a kanji answer — is a different thing and passes.)
 	if (item.cue && item.accepted.some((a) => normalizeAnswer(a) === normalizeAnswer(item.cue!))) {
 		return 'cue_is_answer: the cue is the answer, so the item only asks to copy it';
-	}
-	return null;
-}
-
-/**
- * A Word cloze whose blank is just the target word ("fill in the word meaning deadline", with
- * its reading as the cue) only asks the learner to type a word they are looking at — isolated
- * recall, which the vocab drill already does, and the rest of the sentence is irrelevant.
- * Target practice for a word is about USING it: its collocates, inflections, derived forms.
- */
-function bareTargetProblem(card: Card, item: TypedItem): string | null {
-	if (card.type !== 'word' || item.form !== 'cloze') return null;
-	const answer = normalizeAnswer(item.answer);
-	if (
-		answer === normalizeAnswer(card.target) ||
-		answer === normalizeAnswer(toHiragana(card.reading))
-	) {
-		return 'bare_target_cloze: the blank is just the target word — isolated recall, not usage (blank a collocate or a form instead)';
 	}
 	return null;
 }
@@ -438,8 +405,6 @@ export function canonicalCoverage(key: string): string {
 /** The coverage keys a card defines — every one should appear somewhere in the set. */
 export function coverageUniverse(card: Card): string[] {
 	switch (card.type) {
-		case 'word':
-			return card.senses.map((s) => `sense:${s.id}`);
 		case 'contrast':
 			return ['side:a', 'side:b'];
 		case 'kanji':
@@ -451,8 +416,6 @@ export function coverageUniverse(card: Card): string[] {
 
 function coverageRequired(card: Card, phase: PhaseId): boolean {
 	switch (card.type) {
-		case 'word':
-			return phase === 'understand' || phase === 'sense';
 		case 'kanji':
 			return phase === 'reading';
 		case 'contrast':

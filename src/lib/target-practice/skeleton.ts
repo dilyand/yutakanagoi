@@ -20,7 +20,7 @@ function phase(id: PhaseId, count: number, stage: 1 | 2): PhaseSpec {
 	return { id, count, min: Math.min(MIN_PER_PHASE, count), stage };
 }
 
-const SKELETONS: Record<TargetType, PhaseSpec[]> = {
+const SKELETONS: Record<Exclude<TargetType, 'word'>, PhaseSpec[]> = {
 	grammar: [
 		phase('understand', 4, 1),
 		phase('produce', 5, 2),
@@ -31,12 +31,6 @@ const SKELETONS: Record<TargetType, PhaseSpec[]> = {
 		phase('understand', 3, 1),
 		phase('sort', 5, 1),
 		phase('produce', 4, 2),
-		phase('use', 3, 2)
-	],
-	word: [
-		phase('understand', 4, 1),
-		phase('sense', 3, 1),
-		phase('produce', 5, 2),
 		phase('use', 3, 2)
 	],
 	kanji: [
@@ -53,19 +47,9 @@ const SKELETONS: Record<TargetType, PhaseSpec[]> = {
 	]
 };
 
-/**
- * A single-sense Word has nothing to discriminate, so the Sense phase is
- * replaced by extra collocation items in Understand and Produce (design doc
- * §4 / memory: "single-sense word drops the Sense phase"). Same 15-item total.
- */
-const SINGLE_SENSE_WORD: PhaseSpec[] = [
-	phase('understand', 6, 1),
-	phase('produce', 6, 2),
-	phase('use', 3, 2)
-];
-
 export function skeletonFor(card: Card): PhaseSpec[] {
-	if (card.type === 'word' && card.senses.length === 1) return SINGLE_SENSE_WORD;
+	// A Word has its own session (target-practice/word/session.ts), not a phase skeleton.
+	if (card.type === 'word') throw new Error('A Word has no phase skeleton');
 	return SKELETONS[card.type];
 }
 
@@ -76,7 +60,6 @@ export function totalItems(spec: PhaseSpec[]): number {
 /** Which item kinds each phase accepts. */
 export const PHASE_KINDS: Record<PhaseId, ReadonlyArray<'mc' | 'typed' | 'tiles' | 'claude'>> = {
 	understand: ['mc'],
-	sense: ['mc'],
 	reading: ['mc'],
 	situation: ['mc'],
 	sort: ['mc'],

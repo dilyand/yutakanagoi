@@ -83,7 +83,7 @@ describe('POST /api/target/generate', () => {
 			400
 		);
 		// Valid card, wrong type for it.
-		expect(await status(POST(makeEvent({ body: { stage: 1, type: 'word', card } })))).toBe(400);
+		expect(await status(POST(makeEvent({ body: { stage: 1, type: 'kanji', card } })))).toBe(400);
 		// A rejection stub is not a card.
 		expect(
 			await status(
@@ -138,13 +138,22 @@ describe('POST /api/target/generate', () => {
 	it('defaults retry to false and avoid to empty', async () => {
 		mocks.verifyUserExists.mockResolvedValueOnce(undefined);
 		mocks.generateStage.mockResolvedValueOnce({ status: 'ok' });
-		await POST(makeEvent({ body: { stage: 1, type: 'word', card: wordKibishii.card } }));
+		await POST(makeEvent({ body: { stage: 1, type: 'grammar', card } }));
 		expect(mocks.generateStage).toHaveBeenCalledWith(expect.anything(), 1, {
 			stage: 1,
-			card: wordKibishii.card,
+			card,
 			retry: false,
 			avoid: []
 		});
+	});
+
+	it('refuses a Word: it has its own session, so nothing is generated here', async () => {
+		for (const stage of [1, 2]) {
+			expect(
+				await status(POST(makeEvent({ body: { stage, type: 'word', card: wordKibishii.card } })))
+			).toBe(400);
+		}
+		expect(mocks.generateStage).not.toHaveBeenCalled();
 	});
 
 	it('accepts a Contrast card (display-form target)', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grammarKakadouka, wordKibishii } from './fixtures';
+import { grammarKakadouka } from './fixtures';
 import type { Fixture } from './fixtures';
 import type { GenerateOk } from './generation';
 import {
@@ -267,7 +267,7 @@ describe('spare re-queue', () => {
 
 describe('rounds', () => {
 	it('avoidFor lists the sentences used and is capped', () => {
-		const s = started(wordKibishii);
+		const s = started(grammarKakadouka);
 		const avoid = avoidFor(s);
 		expect(avoid.length).toBeGreaterThan(0);
 		expect(avoid.length).toBeLessThanOrEqual(MAX_AVOID_SENTENCES);

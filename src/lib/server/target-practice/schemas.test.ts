@@ -252,20 +252,20 @@ describe('generation schemas', () => {
 			expect(fields(phases.contrast)).not.toContain(f);
 		}
 		// Stage 1 (all multiple choice) has none of the other shapes anywhere.
-		const stage1 = JSON.stringify(jsonOf(wordKibishii.card, 1));
+		const stage1 = JSON.stringify(jsonOf(grammarKakadouka.card, 1));
 		for (const field of ['"tiles"', '"answer"', '"expected"']) expect(stage1).not.toContain(field);
 	});
 
 	it('keeps every field description (a shared z.string() instance would drop them all)', () => {
 		const count = (schema: z.ZodType, needle: string) =>
 			JSON.stringify(zodOutputFormat(schema as never).schema).split(needle).length - 1;
-		const s1 = generationSchemaFor(wordKibishii.card, 1);
+		const s1 = generationSchemaFor(kanjiKai.card, 1);
 		const s2 = generationSchemaFor(grammarKakadouka.card, 2);
 		expect(count(s1, 'English task wording')).toBeGreaterThanOrEqual(1);
 		expect(count(s2, 'the distractor tag for a wrong option')).toBe(1);
 		// The per-phase descriptions carry the counts.
 		expect(count(s1, 'the \\"understand\\" items: 4 of them')).toBe(1);
-		expect(count(s1, '1 reserve \\"sense\\" items')).toBe(1);
+		expect(count(s1, '1 reserve \\"reading\\" items')).toBe(1);
 	});
 
 	it('spells out enum-like values in descriptions instead of z.enum', () => {
@@ -276,15 +276,15 @@ describe('generation schemas', () => {
 	});
 
 	it('refuses a payload that leaves a phase out (the failure this shape exists to prevent)', () => {
-		const schema = generationSchemaFor(wordKibishii.card, 1);
+		const schema = generationSchemaFor(kanjiKai.card, 1);
 		const full = wirePayload(
-			wordKibishii.card,
+			kanjiKai.card,
 			1,
-			wordKibishii.items.filter((i) => i.phase === 'understand' || i.phase === 'sense')
+			kanjiKai.items.filter((i) => i.phase === 'understand' || i.phase === 'reading')
 		);
 		expect(schema.safeParse(full).success).toBe(true);
-		const { sense: _sense, ...withoutSense } = full.items as Record<string, unknown>; // eslint-disable-line @typescript-eslint/no-unused-vars
-		expect(schema.safeParse({ ...full, items: withoutSense }).success).toBe(false);
+		const { reading: _reading, ...withoutReading } = full.items as Record<string, unknown>; // eslint-disable-line @typescript-eslint/no-unused-vars
+		expect(schema.safeParse({ ...full, items: withoutReading }).success).toBe(false);
 	});
 });
 
@@ -435,16 +435,16 @@ describe('toRawItems', () => {
 			options: []
 		};
 		const raw = toRawItems(1, 2, {
-			items: { understand: [mc, mc], sense: [mc] },
+			items: { understand: [mc, mc], reading: [mc] },
 			spares: { understand: [mc] }
 		});
 		expect(raw.map((r) => r.id)).toEqual([
 			's1a2-understand0',
 			's1a2-understand1',
-			's1a2-sense0',
+			's1a2-reading0',
 			's1a2-understandx0'
 		]);
-		expect(raw.map((r) => r.phase)).toEqual(['understand', 'understand', 'sense', 'understand']);
+		expect(raw.map((r) => r.phase)).toEqual(['understand', 'understand', 'reading', 'understand']);
 		expect(raw.map((r) => r.spare)).toEqual([undefined, undefined, undefined, true]);
 	});
 
@@ -475,12 +475,12 @@ describe('toRawItems', () => {
 	});
 
 	it('a sentence without a kana line is dropped by the validator, not hidden', () => {
-		const good = wordKibishii.items.find((i) => i.kind === 'mc' && i.sentence)!;
-		const parsed = generationSchemaFor(wordKibishii.card, 1).parse({
-			items: { understand: [{ ...toWire(good), kana: '' }], sense: [] },
-			spares: { understand: [], sense: [] }
+		const good = kanjiKai.items.find((i) => i.kind === 'mc' && i.sentence)!;
+		const parsed = generationSchemaFor(kanjiKai.card, 1).parse({
+			items: { understand: [{ ...toWire(good), kana: '' }], reading: [] },
+			spares: { understand: [], reading: [] }
 		});
-		const { dropped } = validateItems(wordKibishii.card, toRawItems(1, 1, parsed), { stage: 1 });
+		const { dropped } = validateItems(kanjiKai.card, toRawItems(1, 1, parsed), { stage: 1 });
 		expect(dropped[0].reason).toMatch(/^kana: sentence has no kana line/);
 	});
 });
@@ -587,7 +587,7 @@ describe('mc "why" on wrong options', () => {
 
 	it('the wire schema asks for it with a description', () => {
 		const json = JSON.stringify(
-			zodOutputFormat(generationSchemaFor(wordKibishii.card, 1) as never).schema
+			zodOutputFormat(generationSchemaFor(kanjiKai.card, 1) as never).schema
 		);
 		expect(json).toContain('what is wrong with THIS option');
 	});

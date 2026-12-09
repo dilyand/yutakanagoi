@@ -63,7 +63,6 @@ export const GUIDANCE: Record<TargetType, TypeGuidance> = {
 /** Phase names as the learner sees them (header and wrap-up). */
 export const PHASE_LABELS: Record<PhaseId, string> = {
 	understand: 'Understand',
-	sense: 'Senses',
 	reading: 'Readings',
 	situation: 'Situations',
 	sort: 'Sort',

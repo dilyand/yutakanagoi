@@ -106,7 +106,7 @@ export interface RegenerationRequest {
 	phase: PhaseId;
 	/** Primary items still missing (capped at the phase's target count). */
 	need: number;
-	/** Coverage keys the new items must cover (`sense:2`, `side:a`, ...). */
+	/** Coverage keys the new items must cover (`reading:かい`, `side:a`, ...). */
 	coverage: string[];
 	reasons: string[];
 }
@@ -116,8 +116,6 @@ function coveragePhase(card: Card, stage: GenerationStage): PhaseId | null {
 	const spec = skeletonFor(card).filter((p) => p.stage === stage);
 	const has = (id: PhaseId) => spec.some((p) => p.id === id);
 	switch (card.type) {
-		case 'word':
-			return has('sense') ? 'sense' : has('understand') ? 'understand' : null;
 		case 'kanji':
 			return has('reading') ? 'reading' : null;
 		case 'contrast':

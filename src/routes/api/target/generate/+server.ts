@@ -23,7 +23,8 @@ const WINDOW_MS = 5 * 60 * 1000;
 // re-validated with validateCard before it goes anywhere near a prompt.
 const RequestSchema = z.object({
 	stage: z.union([z.literal(1), z.literal(2)]),
-	type: z.enum(TARGET_TYPES),
+	// A Word has its own session (api/target/word/*), so this phase-based route refuses it.
+	type: z.enum(TARGET_TYPES).refine((t) => t !== 'word', 'Word cards are not generated here'),
 	card: z.record(z.string(), z.unknown()),
 	// The client is retrying a failed stage: spends against the token ceiling only.
 	retry: z.boolean().optional(),

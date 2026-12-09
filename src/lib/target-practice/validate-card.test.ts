@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { validateCard } from './validate-card';
-import { allFixtures } from './fixtures';
+import { allFixtures, wordKibishii } from './fixtures';
+
+// Every card type has a fixture card; the Word's has no phase items, so it is not in allFixtures.
+const cardFixtures = [...allFixtures, wordKibishii];
 import type { TargetType } from './types';
 
 function clone<T>(v: T): T {
 	return JSON.parse(JSON.stringify(v)) as T;
 }
 function fixtureCard(type: TargetType): Record<string, unknown> {
-	return clone(allFixtures.find((f) => f.card.type === type)!.card) as unknown as Record<
+	return clone(cardFixtures.find((f) => f.card.type === type)!.card) as unknown as Record<
 		string,
 		unknown
 	>;
@@ -19,7 +22,7 @@ function problemsOf(raw: unknown, type: TargetType): string[] {
 }
 
 describe('validateCard — Appendix A cards', () => {
-	it.each(allFixtures.map((f) => [f.card.type] as [TargetType]))(
+	it.each(cardFixtures.map((f) => [f.card.type] as [TargetType]))(
 		'accepts the %s fixture card',
 		(type) => {
 			expect(validateCard(fixtureCard(type), type).status).toBe('ok');

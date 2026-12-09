@@ -73,7 +73,8 @@ export function parseSnapshot(
 		if (typeof state.pos !== 'number' || !isRec(state.load)) return null;
 		return state as unknown as WordSession;
 	}
-	// A Word saved by the phase-based session it replaced cannot be continued.
+	// A Word has its own session (`kind: 'word'`); a phase-based snapshot of one (saved before
+	// that session existed) has no skeleton to continue on.
 	if (type === 'word') return null;
 
 	for (const key of ['stage1', 'stage2'] as const) {

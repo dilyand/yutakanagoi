@@ -6,7 +6,7 @@ import type { DistractorTag, TargetType } from './types';
  * tag for the type, so the correct answer isn't simply the only option that
  * matches the card.
  *
- * A tag is `name` or `name:param` (`other_sense:3`, `other_compound:解説`).
+ * A tag is `name` or `name:param` (`other_compound:解説`, `misread_similar_pattern:…`).
  */
 
 export const GENERIC_TAGS: readonly string[] = ['context', 'opposite', 'unrelated'];
@@ -19,16 +19,14 @@ interface TagTable {
 }
 
 export const TYPE_TAGS: Record<TargetType, TagTable> = {
-	word: { required: ['other_sense'], extra: [] },
+	// A Word has its own session, so no phase item ever carries a Word tag.
+	word: { required: [], extra: [] },
 	kanji: { required: ['other_compound', 'other_reading'], extra: ['lookalike'] },
 	set_phrase: { required: ['wrong_situation', 'wrong_register', 'literal_misread'], extra: [] },
 	grammar: { required: ['misread_similar_pattern'], extra: [] },
 	// Derived by applying the same rule to Contrast; not spelled out in the brainstorm.
 	contrast: { required: ['wrong_side'], extra: [] }
 };
-
-/** Tags whose param is mandatory. */
-const PARAM_REQUIRED: readonly string[] = ['other_sense'];
 
 export interface ParsedTag {
 	name: string;
@@ -51,14 +49,10 @@ export function isRequiredTag(type: TargetType, tag: DistractorTag): boolean {
 
 /**
  * Structural check of one tag for `type`. Returns a problem string, or null
- * when the tag is fine. Card-dependent checks (does `other_sense:3` name a
- * real sense?) are done by validate-items.ts, which has the card.
+ * when the tag is fine. Card-dependent checks are done by validate-items.ts, which has the card.
  */
 export function tagProblem(type: TargetType, tag: DistractorTag): string | null {
-	const { name, param } = parseTag(tag);
+	const { name } = parseTag(tag);
 	if (!allowedTagNames(type).includes(name)) return `tag "${name}" is not allowed for ${type}`;
-	if (PARAM_REQUIRED.includes(name) && (param === undefined || param.trim() === '')) {
-		return `tag "${name}" needs a parameter`;
-	}
 	return null;
 }

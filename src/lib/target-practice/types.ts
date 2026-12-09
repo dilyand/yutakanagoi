@@ -10,7 +10,6 @@ export type TargetType = (typeof TARGET_TYPES)[number];
 
 export const PHASE_IDS = [
 	'understand',
-	'sense',
 	'reading',
 	'situation',
 	'sort',
@@ -32,7 +31,7 @@ export type ContrastKind = (typeof CONTRAST_KINDS)[number];
 // --- Cards ---------------------------------------------------------------
 
 export interface WordSense {
-	/** Stable id other_sense:<n> distractor tags and sense:<n> coverage keys refer to. */
+	/** Stable id of the sense on the card (the Word session's sense items refer to it). */
 	id: number;
 	gloss: string;
 	example: string;
@@ -142,7 +141,7 @@ export type Card = WordCard | KanjiCard | SetPhraseCard | GrammarCard | Contrast
 
 // --- Items ---------------------------------------------------------------
 
-/** `name` or `name:param`, e.g. `other_sense:3`. See distractor-tags.ts. */
+/** `name` or `name:param`, e.g. `other_compound:解説`. See distractor-tags.ts. */
 export type DistractorTag = string;
 
 export interface McOption {
@@ -174,7 +173,7 @@ interface ItemBase {
 	rationale: string;
 	/** Surface form of the target as it appears (may be conjugated). */
 	targetSpan: string;
-	/** `sense:<id>`, `side:a|b`, or `reading:<hiragana>`; see validate-items.ts. */
+	/** `side:a|b` or `reading:<hiragana>`; see validate-items.ts. */
 	coverage?: string;
 }
 

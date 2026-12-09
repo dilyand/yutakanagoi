@@ -12,8 +12,7 @@ import {
 	contrastKimeruKimaru,
 	grammarKakadouka,
 	kanjiKai,
-	setPhraseOtsukaresama,
-	wordKibishii
+	setPhraseOtsukaresama
 } from './fixtures';
 import type { Fixture } from './fixtures';
 import { skeletonFor } from './skeleton';
@@ -29,9 +28,9 @@ const stageItems = (fx: Fixture, stage: 1 | 2) =>
 
 describe('spareQuota', () => {
 	it('stage 1: one per comprehension phase, owned by that stage', () => {
-		expect(spareQuota(wordKibishii.card, 1)).toEqual([
+		expect(spareQuota(kanjiKai.card, 1)).toEqual([
 			{ phase: 'understand', count: SPARES_STAGE_1_PER_PHASE },
-			{ phase: 'sense', count: SPARES_STAGE_1_PER_PHASE }
+			{ phase: 'reading', count: SPARES_STAGE_1_PER_PHASE }
 		]);
 	});
 
@@ -115,8 +114,8 @@ describe('validateStage', () => {
 	});
 
 	it('leaves everything alone when nothing is short', () => {
-		const items = stageItems(wordKibishii, 1);
-		const r = validateStage(wordKibishii.card, clone(items), { stage: 1 });
+		const items = stageItems(grammarKakadouka, 1);
+		const r = validateStage(grammarKakadouka.card, clone(items), { stage: 1 });
 		expect(r.dropped).toEqual([]);
 		expect(r.setIssues).toEqual([]);
 		expect(r.valid).toHaveLength(items.length);
@@ -130,7 +129,7 @@ describe('regenerationPlan', () => {
 	};
 
 	it('is empty for a clean stage', () => {
-		for (const fx of [grammarKakadouka, contrastKimeruKimaru, wordKibishii, kanjiKai]) {
+		for (const fx of [grammarKakadouka, contrastKimeruKimaru, kanjiKai]) {
 			expect(plan(fx, 1, stageItems(fx, 1))).toEqual([]);
 		}
 	});
@@ -149,16 +148,6 @@ describe('regenerationPlan', () => {
 		expect(
 			failedPhases(validateItems(grammarKakadouka.card, stage1, { stage: 1 }).setIssues)
 		).toEqual(['understand']);
-	});
-
-	it('asks for a missing Word sense in the Sense phase, naming the key', () => {
-		const items = without(wordKibishii, ['w-u3', 'w-u4', 'w-s3']);
-		const p = plan(wordKibishii, 1, stageItems({ ...wordKibishii, items }, 1));
-		// Sense is short by one AND nothing covers sense:3; Understand is simply short by two.
-		expect(p).toEqual([
-			expect.objectContaining({ phase: 'understand', need: 2, coverage: [] }),
-			expect.objectContaining({ phase: 'sense', need: 1, coverage: ['sense:3'] })
-		]);
 	});
 
 	it('asks for more whenever a phase is below its target count, even above the minimum', () => {
@@ -225,12 +214,12 @@ describe('regenerationPlan', () => {
 	});
 
 	it('does not regenerate for a lopsided (dominant) coverage spread alone', () => {
-		const items = clone(wordKibishii.items).map((i) =>
-			i.phase === 'sense' || i.phase === 'understand' ? { ...i, coverage: 'sense:1' } : i
+		const items = clone(contrastKimeruKimaru.items).map((i) =>
+			i.phase === 'sort' || i.phase === 'understand' ? { ...i, coverage: 'side:a' } : i
 		);
 		const { setIssues } = validateItems(
-			wordKibishii.card,
-			stageItems({ ...wordKibishii, items }, 1) as Item[],
+			contrastKimeruKimaru.card,
+			stageItems({ ...contrastKimeruKimaru, items }, 1) as Item[],
 			{
 				stage: 1
 			}
@@ -257,11 +246,11 @@ describe('mergeStages', () => {
 
 	it('is a no-op for two clean stages', () => {
 		const m = mergeStages(
-			wordKibishii.card,
-			stageItems(wordKibishii, 1),
-			stageItems(wordKibishii, 2)
+			grammarKakadouka.card,
+			stageItems(grammarKakadouka, 1),
+			stageItems(grammarKakadouka, 2)
 		);
 		expect(m.dropped).toEqual([]);
-		expect(m.items).toHaveLength(wordKibishii.items.length);
+		expect(m.items).toHaveLength(grammarKakadouka.items.length);
 	});
 });

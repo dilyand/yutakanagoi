@@ -26,7 +26,7 @@ import { UsageCapError } from './claude-call';
 import { generateStage } from './generate';
 import { wirePayload } from './wire-test-support';
 import type { RegenerationRequest } from '$lib/target-practice/generation';
-import { grammarKakadouka, wordKibishii } from '$lib/target-practice/fixtures';
+import { grammarKakadouka } from '$lib/target-practice/fixtures';
 import type { Fixture } from '$lib/target-practice/fixtures';
 import { skeletonFor } from '$lib/target-practice/skeleton';
 import type { Item } from '$lib/target-practice/types';
@@ -322,22 +322,6 @@ describe('generateStage: history is best-effort', () => {
 			'target-practice/generate/history',
 			expect.objectContaining({ message: 'db down' }),
 			expect.objectContaining({ targetKey: '〜かどうか' })
-		);
-	});
-
-	it('uses the Word key (target|reading) for the log context', async () => {
-		recordPracticedTarget.mockRejectedValueOnce(new Error('db down'));
-		modelAnswers(wirePayload(wordKibishii.card, 1, stageItems(wordKibishii, 1)));
-		await generateStage(supabase, 7, {
-			stage: 1,
-			card: wordKibishii.card,
-			retry: false,
-			avoid: []
-		});
-		expect(logError).toHaveBeenCalledWith(
-			'target-practice/generate/history',
-			expect.anything(),
-			expect.objectContaining({ targetKey: '厳しい|きびしい' })
 		);
 	});
 });

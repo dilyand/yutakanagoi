@@ -4,7 +4,7 @@ import { TARGET_TYPES } from './types';
 
 describe('parseTag', () => {
 	it('splits name and param on the first colon only', () => {
-		expect(parseTag('other_sense:3')).toEqual({ name: 'other_sense', param: '3' });
+		expect(parseTag('other_compound:解説')).toEqual({ name: 'other_compound', param: '解説' });
 		expect(parseTag('misread_similar_pattern:ても〜なくても')).toEqual({
 			name: 'misread_similar_pattern',
 			param: 'ても〜なくても'
@@ -15,8 +15,14 @@ describe('parseTag', () => {
 });
 
 describe('tag tables', () => {
-	it('every type has at least one required tag', () => {
-		for (const t of TARGET_TYPES) expect(TYPE_TAGS[t].required.length).toBeGreaterThan(0);
+	it('every phase-based type has at least one required tag', () => {
+		for (const t of TARGET_TYPES.filter((t) => t !== 'word')) {
+			expect(TYPE_TAGS[t].required.length).toBeGreaterThan(0);
+		}
+	});
+
+	it('gives a Word only the generic tags (it has its own session)', () => {
+		expect(allowedTagNames('word')).toEqual(['context', 'opposite', 'unrelated']);
 	});
 
 	it('generic tags are allowed everywhere', () => {
@@ -29,13 +35,10 @@ describe('tag tables', () => {
 
 	it("rejects another type's required tag", () => {
 		expect(tagProblem('word', 'wrong_side')).toMatch(/not allowed for word/);
-		expect(tagProblem('contrast', 'other_sense:1')).toMatch(/not allowed for contrast/);
+		expect(tagProblem('contrast', 'other_reading')).toMatch(/not allowed for contrast/);
 	});
 
-	it('requires a param on other_sense but not on others', () => {
-		expect(tagProblem('word', 'other_sense')).toMatch(/needs a parameter/);
-		expect(tagProblem('word', 'other_sense:')).toMatch(/needs a parameter/);
-		expect(tagProblem('word', 'other_sense:2')).toBeNull();
+	it('accepts a tag with or without a param', () => {
 		expect(tagProblem('kanji', 'other_compound')).toBeNull();
 		expect(tagProblem('kanji', 'other_compound:解説')).toBeNull();
 	});

@@ -6,11 +6,10 @@ import {
 	contrastKimeruKimaru,
 	grammarKakadouka,
 	kanjiKai,
-	setPhraseOtsukaresama,
-	wordKibishii
+	setPhraseOtsukaresama
 } from './fixtures';
 import type { Fixture } from './fixtures';
-import type { Item, McOption, WordCard } from './types';
+import type { Item, McOption } from './types';
 
 type Loose = Record<string, unknown>;
 
@@ -69,8 +68,7 @@ describe('Appendix A golden fixtures', () => {
 		expect(r.dropped[0].reason).toMatch(/^phase_out_of_stage/);
 	});
 
-	it('covers every sense, side and reading with the fixtures', () => {
-		expect(coverageUniverse(wordKibishii.card)).toEqual(['sense:1', 'sense:2', 'sense:3']);
+	it('covers every side and reading with the fixtures', () => {
 		expect(coverageUniverse(contrastKimeruKimaru.card)).toEqual(['side:a', 'side:b']);
 		expect(coverageUniverse(kanjiKai.card)).toEqual(['reading:かい', 'reading:げ', 'reading:と']);
 		expect(coverageUniverse(grammarKakadouka.card)).toEqual([]);
@@ -270,38 +268,6 @@ describe('mc items', () => {
 		);
 	});
 
-	it("checks other_sense against the card's senses", () => {
-		const w = wordKibishii;
-		expect(dropReason(w, 'w-u1', (i) => (opts(i)[1].tag = 'other_sense:9'))).toMatch(
-			/not a sense on the card/
-		);
-		expect(dropReason(w, 'w-u1', (i) => (opts(i)[1].tag = 'other_sense:1'))).toMatch(
-			/item's own sense/
-		);
-		expect(dropReason(w, 'w-u1', (i) => (opts(i)[1].tag = 'other_sense'))).toMatch(
-			/needs a parameter/
-		);
-	});
-
-	it('does not demand an other_sense distractor from a one-sense Word (there is none to name)', () => {
-		const one = clone(wordKibishii);
-		one.card = { ...(one.card as WordCard), senses: [(one.card as WordCard).senses[0]] };
-		const item = one.items.find((i) => i.id === 'w-u1') as unknown as Loose;
-		item.coverage = 'sense:1';
-		item.options = [
-			{ text: 'He is strict with us', correct: true },
-			{ text: 'He is cheerful', correct: false, tag: 'opposite' },
-			{ text: 'He is late', correct: false, tag: 'context' }
-		];
-		expect(validateItems(one.card, [item]).dropped).toEqual([]);
-		// ...but a multi-sense Word still does.
-		expect(
-			dropReason(wordKibishii, 'w-u1', (i) =>
-				opts(i).forEach((o) => !o.correct && (o.tag = 'opposite'))
-			)
-		).toMatch(/^missing_required_tag/);
-	});
-
 	it('does not require tags outside Understand', () => {
 		expect(
 			dropReason(grammarKakadouka, 'g-c1', (i) => opts(i).forEach((o) => delete o.tag))
@@ -441,9 +407,6 @@ describe('claude items', () => {
 
 describe('coverage keys', () => {
 	it('requires a key where the type needs one', () => {
-		expect(dropReason(wordKibishii, 'w-u1', (i) => delete i.coverage)).toMatch(
-			/^coverage_missing_key/
-		);
 		expect(dropReason(contrastKimeruKimaru, 'c-s1', (i) => delete i.coverage)).toMatch(
 			/^coverage_missing_key/
 		);
@@ -451,7 +414,7 @@ describe('coverage keys', () => {
 	});
 
 	it("rejects a key outside the card's universe", () => {
-		expect(dropReason(wordKibishii, 'w-u1', (i) => (i.coverage = 'sense:7'))).toMatch(
+		expect(dropReason(kanjiKai, 'k-r1', (i) => (i.coverage = 'reading:ぜ'))).toMatch(
 			/^coverage_unknown_key/
 		);
 		expect(dropReason(grammarKakadouka, 'g-u1', (i) => (i.coverage = 'sense:1'))).toMatch(
@@ -467,9 +430,8 @@ describe('coverage keys', () => {
 describe('target presence', () => {
 	it('requires the target span somewhere in the item', () => {
 		expect(
-			dropReason(wordKibishii, 'w-u1', (i) => {
+			dropReason(kanjiKai, 'k-r1', (i) => {
 				i.targetSpan = '優しい';
-				i.kana = 'ははわたしのせいせきにとてもきびしい。';
 			})
 		).toMatch(/^target_missing/);
 		// A1 P1: the target is only in the answer.
@@ -573,19 +535,16 @@ describe('set-level rules', () => {
 		expect(r.valid.filter((i) => i.phase === 'produce')).toHaveLength(2); // p1 + the spare
 	});
 
-	it('reports a sense that nothing covers', () => {
-		const r = validWith(wordKibishii, (items) => items.filter((i) => i.coverage !== 'sense:2'));
+	it('reports a reading that nothing covers', () => {
+		const r = validWith(kanjiKai, (items) => items.filter((i) => i.coverage !== 'reading:げ'));
 		expect(r.setIssues.map((s) => s.code)).toContain('coverage_missing');
-		expect(r.setIssues.find((s) => s.code === 'coverage_missing')!.detail).toMatch(/sense:2/);
+		expect(r.setIssues.find((s) => s.code === 'coverage_missing')!.detail).toMatch(/reading:げ/);
 	});
 
-	it('reports a sense that takes more than about half of the keyed items', () => {
-		const r = validWith(wordKibishii, (items) =>
-			items.map((i) =>
-				typeof i.coverage === 'string' && i.id !== 'w-s1' ? { ...i, coverage: 'sense:3' } : i
-			)
+	it('reports a side that takes more than about half of the keyed items', () => {
+		const r = validWith(contrastKimeruKimaru, (items) =>
+			items.map((i) => (typeof i.coverage === 'string' ? { ...i, coverage: 'side:a' } : i))
 		);
-		// Coverage on other_sense tags still validates; only the set rule fires.
 		const dominant = r.setIssues.filter((s) => s.code === 'coverage_dominant');
 		expect(dominant.length).toBeGreaterThan(0);
 	});
@@ -612,10 +571,10 @@ describe('set-level rules', () => {
 	});
 
 	it('checks phase minimums only for the stage being validated', () => {
-		const fx = wordKibishii;
+		const fx = kanjiKai;
 		const r = validateItems(
 			fx.card,
-			fx.items.filter((i) => i.phase === 'understand' || i.phase === 'sense'),
+			fx.items.filter((i) => i.phase === 'understand' || i.phase === 'reading'),
 			{
 				stage: 1
 			}
@@ -624,47 +583,10 @@ describe('set-level rules', () => {
 	});
 });
 
-describe('Word cloze: the blank is never just the target (isolated recall)', () => {
-	const w = wordKibishii;
-	const cloze = (
-		answer: string,
-		accepted: string[],
-		o: { sentence?: string; kana?: string; cue?: string } = {}
-	) =>
-		dropReason(w, 'w-p1', (i) => {
-			if (i.kind !== 'typed') throw new Error('w-p1 should be typed');
-			i.form = 'cloze';
-			i.sentence = o.sentence ?? 'このレポートの＿＿は来週の金曜日です。';
-			i.kana = o.kana ?? 'このれぽーとの＿＿はらいしゅうのきんようびです。';
-			i.answer = answer;
-			i.accepted = accepted;
-			i.cue = o.cue;
-			i.targetSpan = answer;
-		});
-
-	it('drops a cloze whose answer is the bare target or its reading — even with a reading cue', () => {
-		// Either rule may fire first (the cue also equals an accepted answer); both mean "dropped".
-		expect(cloze('厳しい', ['厳しい', 'きびしい'], { cue: '（きびしい）' })).toMatch(
-			/^(bare_target_cloze|cue_is_answer)/
-		);
-		expect(cloze('厳しい', ['厳しい'], { cue: '（厳しい）' })).toMatch(
-			/^(bare_target_cloze|cue_is_answer)/
-		);
-		expect(cloze('きびしい', ['きびしい'])).toMatch(/^bare_target_cloze/);
-	});
-
-	it('keeps a cloze that blanks an inflected form or a collocate', () => {
-		expect(
-			cloze('厳しかった', ['厳しかった', 'きびしかった'], { cue: '（厳しい）' })
-		).toBeUndefined();
-	});
-});
-
 describe('typed cloze: the cue is never the answer', () => {
-	const w = wordKibishii;
 	const withCue = (answer: string, accepted: string[], cue: string) =>
-		dropReason(w, 'w-p1', (i) => {
-			if (i.kind !== 'typed') throw new Error('w-p1 should be typed');
+		dropReason(grammarKakadouka, 'g-p1', (i) => {
+			if (i.kind !== 'typed') throw new Error('g-p1 should be typed');
 			i.form = 'cloze';
 			i.sentence = '急げば、まだ提出に＿＿と思う。';
 			i.kana = 'いそげば、まだていしゅつに＿＿とおもう。';

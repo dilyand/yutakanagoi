@@ -64,19 +64,6 @@ const FIELD_RULES = [
 		'different blank. Write every item sentence fresh.'
 ].join('\n');
 
-/**
- * Found in a Preview test run: four of five Produce items were "fill in the word meaning
- * deadline" with the word's reading as the cue — type what you are looking at. That is the
- * vocab drill's isolated recall; validateItems now drops it (bare_target_cloze), and the
- * recipe says what to write instead.
- */
-const WORD_PRODUCE_RULE =
-	'NEVER ask the learner to type the target word itself: the blank is never the bare target, and ' +
-	'"cue" never holds the target\'s reading or spelling (that only asks them to copy it). What is ' +
-	'blanked must need real knowledge of how the word is USED: the collocate that goes with it (with ' +
-	'the target visible in the sentence, e.g. 締め切り＿＿過ぎる → を), an inflected or derived form, a ' +
-	'compound, or the form that fits one sense and not another.';
-
 const MC_RULES = [
 	'MULTIPLE-CHOICE ITEMS ("options").',
 	'- 2 to 4 options, all different, exactly ONE with correct: true.',
@@ -138,15 +125,11 @@ const CLAUDE_RULES = [
 
 /** How a tag is written when it takes a parameter; every other tag is just its name. */
 const TAG_FORM: Record<string, string> = {
-	other_sense: 'other_sense:<n>',
 	other_compound: 'other_compound:<word>',
 	misread_similar_pattern: 'misread_similar_pattern:<pattern>'
 };
 
 const TAG_MEANING: Record<string, string> = {
-	other_sense:
-		'a real meaning of the word (sense n on the card, never the sense this item is about) ' +
-		'used where it does not fit',
 	other_compound:
 		'another compound of the kanji (write it after the colon) that a reader might pick wrongly',
 	other_reading: 'a different real reading of the kanji, used in the wrong place',
@@ -180,7 +163,6 @@ function tagsSection(type: TargetType, stage: GenerationStage): string {
 
 const PHASE_NOTES: Record<PhaseId, string> = {
 	understand: 'multiple choice: comprehension of natural Japanese that contains the target',
-	sense: 'multiple choice: which sense of the word a sentence uses',
 	reading: 'multiple choice: which reading the highlighted kanji has in a word',
 	situation: 'multiple choice: which phrase fits an English situation',
 	sort: 'multiple choice with two options: which of the two fits',
@@ -223,15 +205,13 @@ function coverageSection(card: Card): string {
 		`COVERAGE keys for this card: ${keys.join(', ')}. ` +
 		(card.type === 'contrast'
 			? 'side:a is the FIRST item of the pair, side:b the second.'
-			: card.type === 'word'
-				? 'sense:<n> is sense n on the card.'
-				: 'reading:<hiragana> is a reading on the card.')
+			: 'reading:<hiragana> is a reading on the card.')
 	);
 }
 
 // --- Per-type recipes -------------------------------------------------------------
 
-const STAGE_1_RECIPE: Record<TargetType, (card: Card) => string> = {
+const STAGE_1_RECIPE: Record<Exclude<TargetType, 'word'>, (card: Card) => string> = {
 	grammar: () =>
 		[
 			'GRAMMAR — UNDERSTAND. Each item is a natural sentence or short dialogue that contains the ' +
@@ -243,27 +223,6 @@ const STAGE_1_RECIPE: Record<TargetType, (card: Card) => string> = {
 				"sentence as a similar pattern from the card's watch-out or neighbours (write that " +
 				'pattern after the colon).'
 		].join('\n'),
-	word: (card) =>
-		card.type === 'word' && card.senses.length === 1
-			? 'WORD (one sense) — UNDERSTAND. Each item is a natural sentence using the word in a ' +
-				'different common collocation or context; ask what the sentence means. coverage is ' +
-				'"sense:1" on every item. Never ask "what does the word mean" — ask what the sentence ' +
-				'says. The card has one sense, so there is no other_sense distractor: tag wrong ' +
-				'options context (fits the surroundings, not the sentence), opposite or unrelated.'
-			: [
-					"WORD — UNDERSTAND. Each item is a natural sentence using the word in ONE of the card's " +
-						'senses; ask what the sentence means. Set coverage to "sense:<n>" for the sense the ' +
-						'sentence uses, spread across the senses so every sense appears and none takes more ' +
-						'than half the items. NEVER ask "what does the word mean" — ask what the sentence ' +
-						'says. Every item needs an other_sense:<n> distractor: the meaning the sentence would ' +
-						'have if the word were read in a different sense (n is that other sense, never the ' +
-						"item's own).",
-					'WORD — SENSE. Show a sentence that uses the word; the question is which sense it is ' +
-						"(options are the senses' short glosses, in English). Exactly one correct " +
-						'option, with coverage "sense:<n>" for the sentence\'s sense; wrong options are ' +
-						"the other senses' glosses, tagged other_sense:<n>. One item per sense, so every " +
-						'sense appears once.'
-				].join('\n'),
 	kanji: () =>
 		[
 			'KANJI — UNDERSTAND. Each item is a natural sentence containing a common COMPOUND of the ' +
@@ -330,7 +289,7 @@ function contrastKindNote(card: Card): string {
 	return notes[card.contrastKind] ?? '';
 }
 
-const STAGE_2_RECIPE: Record<TargetType, (card: Card) => string> = {
+const STAGE_2_RECIPE: Record<Exclude<TargetType, 'word'>, (card: Card) => string> = {
 	grammar: () =>
 		[
 			'GRAMMAR — PRODUCE (5): 3 cloze items (fill the pattern itself; fill the pattern after a ' +
@@ -356,24 +315,6 @@ const STAGE_2_RECIPE: Record<TargetType, (card: Card) => string> = {
 				'"why" that begins "Correct:" and says why that sentence is fine. Do not put the faulty ' +
 				'sentence first.'
 		].join('\n'),
-	word: (card) =>
-		card.type === 'word' && card.senses.length === 1
-			? 'WORD (one sense) — PRODUCE (6): ' +
-				WORD_PRODUCE_RULE +
-				' Mix: collocation clozes, clozes ' +
-				'that need an inflected or derived form, 1 tile item, 1 free English→Japanese item. USE ' +
-				'(3): guided writing items in different contexts, then the final free item.'
-			: [
-					'WORD — PRODUCE (5): ' +
-						WORD_PRODUCE_RULE +
-						' Mix: collocation clozes (the verb or ' +
-						'particle that goes with the target), clozes that need an inflected or derived form ' +
-						'(negative, past, adverb, te-form, a compound) with "cue" holding the dictionary form ' +
-						'only when the target inflects, 1 tile item and 1 free English→Japanese item. Cover ' +
-						'more than one sense.',
-					'WORD — USE (3): guided writing items, each in a different sense, then the final free ' +
-						'item.'
-				].join('\n'),
 	kanji: () =>
 		[
 			'KANJI — PRODUCE (5): (1) a free typed item "type the reading in hiragana of the ' +
@@ -445,16 +386,10 @@ function checklist(card: Card, stage: GenerationStage, regenerate?: Regeneration
  * The card as the generator sees it: without its example sentences. They were
  * the easiest thing to copy — 4 of 11 drops in the slice-5 real run were items
  * repeating a card sentence — so they are listed separately as "already shown"
- * instead. The rule, form, senses' glosses and the rest still ground the items.
+ * instead. The rule, form and the rest still ground the items.
  */
 export function cardForGeneration(card: Card): Card {
 	switch (card.type) {
-		case 'word':
-			return {
-				...card,
-				modelSentences: [],
-				senses: card.senses.map((s) => ({ ...s, example: '' }))
-			};
 		case 'contrast':
 			return { ...card, modelSentences: [], minimalPair: ['', ''] };
 		default:
@@ -464,6 +399,8 @@ export function cardForGeneration(card: Card): Card {
 
 export function generationPrompt(input: GenerationPromptInput): { system: string; user: string } {
 	const { card, stage, avoid = [], regenerate } = input;
+	// A Word is practised by its own session, whose items are written by the word-* modules.
+	if (card.type === 'word') throw new Error('A Word has no phase-based generation prompt');
 	const recipe = (stage === 1 ? STAGE_1_RECIPE : STAGE_2_RECIPE)[card.type](card);
 
 	const kinds = stage === 1 ? [MC_RULES] : [MC_RULES, TYPED_RULES, TILES_RULES, CLAUDE_RULES];

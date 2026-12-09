@@ -8,11 +8,13 @@ import type { Fixture } from './build';
 export type { Fixture } from './build';
 export { contrastKimeruKimaru, grammarKakadouka, kanjiKai, setPhraseOtsukaresama, wordKibishii };
 
-/** The five Appendix A sessions: golden fixtures for the validators and eval cases for prompt tuning. */
+/**
+ * The Appendix A sessions that still have phase items: golden fixtures for the validators and
+ * eval cases for prompt tuning. `wordKibishii` is a card only (a Word has its own session).
+ */
 export const allFixtures: Fixture[] = [
 	grammarKakadouka,
 	contrastKimeruKimaru,
-	wordKibishii,
 	kanjiKai,
 	setPhraseOtsukaresama
 ];

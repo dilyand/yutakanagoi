@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { cardForGeneration, generationPrompt } from './generation-prompts';
 import { LEARNER_LEVEL } from './prompts';
-import { allFixtures, grammarKakadouka, wordKibishii } from '$lib/target-practice/fixtures';
+import {
+	allFixtures,
+	grammarKakadouka,
+	kanjiKai,
+	wordKibishii
+} from '$lib/target-practice/fixtures';
 import { skeletonFor } from '$lib/target-practice/skeleton';
 import { TYPE_TAGS } from '$lib/target-practice/distractor-tags';
 import { cardModelSentences, coverageUniverse } from '$lib/target-practice/validate-items';
-import type { WordCard } from '$lib/target-practice/types';
 
 const stages = [1, 2] as const;
 
@@ -42,7 +46,7 @@ describe.each(allFixtures)('$name', ({ card }) => {
 });
 
 describe('rules added after the first real model run', () => {
-	const rules = (fx = wordKibishii, stage: 1 | 2 = 2) =>
+	const rules = (fx = grammarKakadouka, stage: 1 | 2 = 2) =>
 		generationPrompt({ card: fx.card, stage }).system;
 
 	it('allows short grammar labels in the instruction but not quoted Japanese', () => {
@@ -60,7 +64,7 @@ describe('rules added after the first real model run', () => {
 	});
 
 	it('describes phases as keys under "items", not as a field on each item', () => {
-		const system = rules(wordKibishii, 2);
+		const system = rules(grammarKakadouka, 2);
 		expect(system).toContain('each phase is its own key under "items"');
 		expect(system).not.toContain('"phase" is exactly one of');
 	});
@@ -90,15 +94,15 @@ describe('the closing checklist', () => {
 
 	it('is left out of a regeneration, which lists exactly what is missing', () => {
 		const { user } = generationPrompt({
-			card: wordKibishii.card,
+			card: grammarKakadouka.card,
 			stage: 1,
-			regenerate: [{ phase: 'sense', need: 1, coverage: [], reasons: ['x'] }]
+			regenerate: [{ phase: 'understand', need: 1, coverage: [], reasons: ['x'] }]
 		});
 		expect(user).not.toContain('Write now');
 	});
 
 	it('asks for the whole sentence in hiragana with no placeholder, blanks copied as they are', () => {
-		const { system } = generationPrompt({ card: wordKibishii.card, stage: 1 });
+		const { system } = generationPrompt({ card: grammarKakadouka.card, stage: 1 });
 		expect(system).toContain('WHOLE sentence written in hiragana');
 		expect(system).toContain('Never replace any part with a placeholder');
 		expect(system).toContain('A blank ＿＿ is copied as it is');
@@ -106,7 +110,7 @@ describe('the closing checklist', () => {
 });
 
 describe('kinds per stage', () => {
-	const card = wordKibishii.card;
+	const card = grammarKakadouka.card;
 
 	it('stage 1 is multiple choice only', () => {
 		const { system } = generationPrompt({ card, stage: 1 });
@@ -126,41 +130,36 @@ describe('kinds per stage', () => {
 
 describe('spares', () => {
 	it('asks each stage for the spares it owns', () => {
-		const s1 = generationPrompt({ card: wordKibishii.card, stage: 1 }).system;
-		const s2 = generationPrompt({ card: wordKibishii.card, stage: 2 }).system;
-		expect(s1).toContain('1 for "understand", 1 for "sense"');
+		const s1 = generationPrompt({ card: kanjiKai.card, stage: 1 }).system;
+		const s2 = generationPrompt({ card: kanjiKai.card, stage: 2 }).system;
+		expect(s1).toContain('1 for "understand", 1 for "reading"');
 		expect(s2).toContain('2 for "produce", 1 for "use"');
 	});
 });
 
-describe('single-sense Word', () => {
-	const kibishii = wordKibishii.card as WordCard;
-	const one: WordCard = { ...kibishii, senses: [kibishii.senses[0]] };
-
-	it('uses the no-Sense skeleton and does not ask for an other_sense distractor', () => {
-		const s1 = generationPrompt({ card: one, stage: 1 }).system;
-		expect(s1).toContain('- "understand": 6 items');
-		expect(s1).not.toContain('- "sense":');
-		expect(s1).toContain('there is no other_sense distractor');
-	});
-});
-
 describe('regeneration and avoid', () => {
-	const card = wordKibishii.card;
+	const card = kanjiKai.card;
 
 	it('asks only for the requested phases and lists the reasons', () => {
 		const { system, user } = generationPrompt({
 			card,
 			stage: 1,
 			regenerate: [
-				{ phase: 'sense', need: 1, coverage: ['sense:3'], reasons: ['nothing covers sense:3'] }
+				{
+					phase: 'reading',
+					need: 1,
+					coverage: ['reading:げ'],
+					reasons: ['nothing covers reading:げ']
+				}
 			]
 		});
 		const section = system.slice(system.indexOf('PHASES — one key'));
-		expect(section).toContain('- "sense": 1 items');
+		expect(section).toContain('- "reading": 1 items');
 		expect(section).not.toContain('- "understand":');
 		expect(section).toContain('There is no "spares" key this time');
-		expect(user).toContain('- sense: 1 more item, covering sense:3 (nothing covers sense:3)');
+		expect(user).toContain(
+			'- reading: 1 more item, covering reading:げ (nothing covers reading:げ)'
+		);
 	});
 
 	it('wraps avoided sentences in untrusted tags', () => {
@@ -203,14 +202,6 @@ describe('card sentences are kept out of the card the generator sees', () => {
 		expect(cardForGeneration(card).target).toBe(card.target);
 	});
 
-	it('keeps the word senses (ids and glosses) and drops only their examples', () => {
-		const word = wordKibishii.card as WordCard;
-		const slim = cardForGeneration(word);
-		expect(slim.type === 'word' && slim.senses.map((s) => [s.id, s.gloss])).toEqual(
-			word.senses.map((s) => [s.id, s.gloss])
-		);
-	});
-
 	it('merges the card sentences and earlier-round sentences into one deduped block', () => {
 		const card = grammarKakadouka.card;
 		const first = cardModelSentences(card)[0];
@@ -222,7 +213,7 @@ describe('card sentences are kept out of the card the generator sees', () => {
 
 describe('rules added after the first Preview test run', () => {
 	it('asks every wrong multiple-choice option for a "why" that speaks to the learner’s mistake', () => {
-		const { system } = generationPrompt({ card: wordKibishii.card, stage: 1 });
+		const { system } = generationPrompt({ card: grammarKakadouka.card, stage: 1 });
 		expect(system).toContain('Every wrong option also has a "why"');
 		expect(system).toContain('not repeat why the right answer is right');
 		expect(system).toContain('AT MOST 12 WORDS');
@@ -255,17 +246,10 @@ describe('Grammar Contrast is "spot the error"', () => {
 	});
 });
 
-describe('Word Produce is usage, not "type the word"', () => {
-	it.each([
-		wordKibishii.card,
-		{
-			...(wordKibishii.card as WordCard),
-			senses: (wordKibishii.card as WordCard).senses.slice(0, 1)
-		}
-	])('stage 2 forbids blanking the bare target or cueing its reading', (card) => {
-		const { system } = generationPrompt({ card, stage: 2 });
-		expect(system).toContain('NEVER ask the learner to type the target word itself');
-		expect(system).toContain('"cue" never holds the target');
-		expect(system).toContain('collocate');
+describe('Word', () => {
+	it('has no phase-based generation prompt (it has its own session)', () => {
+		expect(() => generationPrompt({ card: wordKibishii.card, stage: 1 })).toThrow(
+			/no phase-based generation prompt/
+		);
 	});
 });
