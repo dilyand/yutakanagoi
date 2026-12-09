@@ -42,9 +42,11 @@ export interface SituationPlan {
 	senseId: number;
 }
 
-/** One is played; the second is written in case the first does not pass. */
+/** One is played; two more are written in case the first does not pass (a scenario is often dropped). */
 export const SITUATION_COUNT = 1;
-const WRITTEN = SITUATION_COUNT + 1;
+const WRITTEN = SITUATION_COUNT + 2;
+/** The English line must say which tone the reply takes; it is part of the task. */
+const TONE = /\b(?:casual|casually|polite|politely)\b/i;
 const MAX_MESSAGE = 90;
 const MAX_INTENT = 220;
 const MAX_REPLY = 70;
@@ -102,11 +104,13 @@ export function checkSituation(
 					  intent.length > MAX_INTENT ||
 					  hasJapaneseScript(withoutWord(intent, card, needs))
 					? 'intent'
-					: examples.length === 0
-						? 'no_example_uses_word'
-						: seen.has(normalizeAnswer(message))
-							? 'repeated_message'
-							: null;
+					: !TONE.test(intent)
+						? 'tone'
+						: examples.length === 0
+							? 'no_example_uses_word'
+							: seen.has(normalizeAnswer(message))
+								? 'repeated_message'
+								: null;
 		if (problem || !written) {
 			dropped.push({ n: slot.n, reason: problem ?? 'not_written' });
 			continue;
@@ -190,7 +194,9 @@ export function checkSituationReply(
 export function situationGradeInput(item: SituationItem, learnerAnswer: string): GradeInput {
 	return {
 		mode: 'use',
-		instruction: `${situationTask(item)} The message to reply to: ${item.message}`,
+		instruction:
+			`${situationTask(item)} The message to reply to: ${item.message} ` +
+			'The tone named above is part of the task: a clearly different tone is not correct.',
 		sentence: '',
 		expected: item.examples,
 		free: false,

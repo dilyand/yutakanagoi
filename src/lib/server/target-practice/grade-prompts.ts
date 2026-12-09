@@ -52,7 +52,11 @@ const USE_RULES =
 	'natural enough that a Japanese speaker would not object. The "example answers" are examples, not the ' +
 	'only valid answers. For a "free" item (write your own sentence) any natural sentence that uses the ' +
 	'target correctly is correct. Overlook small stylistic choices and typos that do not affect the ' +
-	'target. When it is not correct, say what is wrong and give a corrected version in Japanese script.';
+	'target. The exception to overlooking style: when the task itself names a tone (casual or polite), ' +
+	'that tone is part of the task, and a reply in a clearly different tone (plain casual forms to a ' +
+	'boss when polite is asked, or stiff polite forms to a friend when casual is asked) is not ' +
+	'correct, however good its Japanese. When it is not correct, say what is wrong and give a ' +
+	'corrected version in Japanese script.';
 
 export const TILES_RULES =
 	'TILES items: the learner put given pieces of a sentence in order WITHOUT seeing the English. ' +

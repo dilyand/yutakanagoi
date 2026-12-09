@@ -151,6 +151,12 @@ describe('gradeAnswers: outright grading', () => {
 		expect(callClaudeMock).toHaveBeenCalledWith(expect.objectContaining({ maxRetries: 0 }));
 	});
 
+	it('makes a tone named by the task part of the task, against the no-style rule', () => {
+		const { system } = gradePrompt(card, [outright]);
+		expect(system).toContain('when the task itself names a tone');
+		expect(system).toContain('a clearly different tone');
+	});
+
 	it('keeps the correction apart from the feedback for an item that asks for it', () => {
 		const { system, user } = gradePrompt(card, [outright]);
 		expect(system).toContain('Keep the correction apart');

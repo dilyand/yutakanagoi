@@ -27,15 +27,21 @@ function raw(n: number, extra: Partial<RawSituation> = {}): RawSituation {
 }
 
 describe('planSituation', () => {
-	it('asks for two scenarios, the second only in case the first is dropped', () => {
-		expect(plan.map((p) => p.n)).toEqual([1, 2]);
+	it('asks for three scenarios, the others only in case the first is dropped', () => {
+		expect(plan.map((p) => p.n)).toEqual([1, 2, 3]);
 		expect(plan.every((p) => p.senseId === 1)).toBe(true);
 	});
 });
 
 describe('checkSituation', () => {
 	it('keeps a scenario whose replies use the word, with its sense', () => {
-		const { candidates, dropped } = checkSituation(strict, plan, [raw(1), raw(2)], needs, []);
+		const { candidates, dropped } = checkSituation(
+			strict,
+			plan,
+			[raw(1), raw(2), raw(3)],
+			needs,
+			[]
+		);
 		expect(dropped).toEqual([]);
 		expect(candidates[0].item).toMatchObject({
 			id: 's1',
@@ -58,7 +64,8 @@ describe('checkSituation', () => {
 		const none = checkSituation(strict, plan, [raw(1, { answers: ['無理かも。'] })], needs, []);
 		expect(none.dropped).toEqual([
 			{ n: 1, reason: 'no_example_uses_word' },
-			{ n: 2, reason: 'not_written' }
+			{ n: 2, reason: 'not_written' },
+			{ n: 3, reason: 'not_written' }
 		]);
 	});
 
@@ -71,6 +78,13 @@ describe('checkSituation', () => {
 		expect(
 			checkSituation(strict, plan, [raw(1, { intent: '' })], needs, []).dropped[0].reason
 		).toBe('intent');
+	});
+
+	it('drops a scenario whose English line does not say the tone', () => {
+		const none = raw(1, { intent: 'Say you will not manage it by tomorrow.' });
+		expect(checkSituation(strict, plan, [none], needs, []).dropped[0].reason).toBe('tone');
+		const polite = raw(1, { intent: 'Tell your boss it is hard. Keep it polite.' });
+		expect(checkSituation(strict, plan, [polite], needs, []).candidates).toHaveLength(1);
 	});
 
 	it('drops a message with no Japanese, a long one, and one already seen', () => {
@@ -148,5 +162,6 @@ describe('answers and grading', () => {
 		if (input.mode !== 'use') throw new Error('mode');
 		expect(input.instruction).toContain(item.message);
 		expect(input.instruction).toContain('Keep it casual.');
+		expect(input.instruction).toContain('The tone named above is part of the task');
 	});
 });

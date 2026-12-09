@@ -13,7 +13,7 @@ vi.mock('./word-reading', () => ({ wordEntries: mocks.wordEntries }));
 vi.mock('$lib/server/logger', () => ({ logError: mocks.logError }));
 
 import { SituationBatchError, situationSetFor } from './word-situation';
-import { situationPrompt } from './word-situation-prompts';
+import { situationCheckPrompt, situationPrompt } from './word-situation-prompts';
 
 const wordCard = card('厳しい', 'きびしい', 'severe');
 const adjective = entry(1, '厳しい', 'きびしい', ['adj-i'], ['severe']);
@@ -64,7 +64,7 @@ beforeEach(() => {
 });
 
 describe('situationSetFor', () => {
-	it('writes two scenarios in one call, checks them in one, and plays the first that passes', async () => {
+	it('writes three scenarios in one call, checks them in one, and plays the first that passes', async () => {
 		const sent = models(() => true);
 		const set = await situationSetFor(supabase, 1, wordCard, [], seeded());
 		expect(sent.map((r) => r.model)).toEqual([GRADING_MODEL, REVIEW_MODEL]);
@@ -78,6 +78,13 @@ describe('situationSetFor', () => {
 		const set = await situationSetFor(supabase, 1, wordCard, [], seeded());
 		expect(set.items.map((i) => i.id)).toEqual(['s2']);
 		expect(mocks.logError).toHaveBeenCalledOnce();
+	});
+
+	it('still has a scenario when the first two are dropped', async () => {
+		const sent = models((item) => item === 3);
+		const set = await situationSetFor(supabase, 1, wordCard, [], seeded());
+		expect(set.items.map((i) => i.id)).toEqual(['s3']);
+		expect(sent[0].messages[0].content).toContain('Scenario 3:');
 	});
 
 	it('is an error when nothing passes the checker', async () => {
@@ -110,5 +117,8 @@ describe('situationPrompt', () => {
 		expect(user).toContain('前の文。');
 		expect(user.match(/<untrusted>/g)).toHaveLength(2);
 		expect(system).toContain('no Japanese characters at all');
+		expect(system).toContain('THE LEARNER RECEIVES THE MESSAGE');
+		expect(system).toContain('"casual" or "polite"');
+		expect(situationCheckPrompt(wordCard, []).system).toContain('Check the roles');
 	});
 });

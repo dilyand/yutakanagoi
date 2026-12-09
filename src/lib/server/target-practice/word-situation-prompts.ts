@@ -35,12 +35,17 @@ const GENERATE_SYSTEM = [
 	`You write "reply to a situation" practice items for a Japanese learner (${LEARNER_LEVEL}) ` +
 		'drilling ONE target word. For each scenario you are told which sense of the word to use. A ' +
 		'program discards any scenario that breaks a rule below.',
+	'THE LEARNER RECEIVES THE MESSAGE. They are the one who answers it, so the "intent" is what THEY ' +
+		'say, from their own side: if the message thanks them, they accept thanks; if a senior asks ' +
+		'them something, they are the junior; if a shop assistant asks, they are the customer. Never ' +
+		"give the learner the other person's part.",
 	'"message": a short message (one or two sentences, up to about 60 characters) that someone sends ' +
 		'the learner, in a believable everyday situation: a friend, a colleague, a teacher, a shop. ' +
 		'Natural Japanese in the register that person would use. It may use the target word or not.',
 	'"intent": ONE English sentence (no Japanese characters at all, not even the target word) that ' +
 		'says what the learner wants to get across in their reply, and the tone to use: casual (to a ' +
-		'friend or family) or polite (to a colleague, teacher or stranger). Say WHAT to get across, ' +
+		'friend or family) or polite (to a colleague, teacher or stranger), using the word "casual" or ' +
+		'"polite". Say WHAT to get across, ' +
 		'never HOW to say it: no wording, grammar or word choices. Written so that a reply using the ' +
 		'target word in the given sense is the natural thing to say. Example for 厳しい: "You are ' +
 		'swamped; tell your friend the deadline tomorrow is going to be tough. Keep it casual."',
@@ -77,6 +82,9 @@ const CHECK_SYSTEM = [
 		'told these are right.',
 	'"natural": is the message natural Japanese that a native speaker would send in a believable ' +
 		'situation? Any doubt means false.',
+	'The learner is the person who RECEIVES the message and writes the reply; the English line is ' +
+		'what the learner says. Check the roles: "fits" is false if the line gives the learner the ' +
+		"other person's part.",
 	'"fits": is the English line clear, and is a reply that gets it across using the target word in ' +
 		'the given sense a natural thing for a native speaker to say to that message, in that tone? ' +
 		'False when the word would feel forced, when the sense would be another one, or when the line ' +
