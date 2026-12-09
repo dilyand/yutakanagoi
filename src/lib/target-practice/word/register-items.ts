@@ -249,15 +249,21 @@ export interface RegisterPlan {
 }
 
 /**
- * The scenes to ask for: senses, polarities and kinds of scene cycle, in a random
- * order, so the three differ. A tag that only allows one polarity gets only that.
+ * The scenes to ask for. The pairs that would be played (the item and its spare) use the
+ * card's FIRST tagged sense, the one the dictionary lists first and the learner most
+ * likely means; only the extra one in case of a drop goes to another tagged sense. Rare
+ * senses ("to hear", "husband") are where most pairs failed their check. Polarities
+ * alternate when the tag allows both, and kinds of scene vary, so the pairs differ.
  */
 export function planRegister(senses: RegisterSense[], rng: Rng, first = 1): RegisterPlan[] {
 	if (senses.length === 0) return [];
-	const order = shuffle(senses, rng);
+	const others = shuffle(senses.slice(1), rng);
 	const start = rng() < 0.5 ? 0 : 1;
 	return Array.from({ length: WRITTEN }, (_, i) => {
-		const sense = order[i % order.length];
+		const sense =
+			i < REGISTER_COUNT + SPARES
+				? senses[0]
+				: (others[(i - REGISTER_COUNT - SPARES) % others.length] ?? senses[0]);
 		const rule = REGISTER_RULES[sense.tag];
 		const polarity = rule.polarities[(start + i) % rule.polarities.length];
 		const scenes = rule.scenes[polarity]!;

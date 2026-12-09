@@ -70,6 +70,22 @@ describe('planRegister', () => {
 		}
 	});
 
+	it('asks for the first tagged sense for the pairs that would be played, another for the extra', () => {
+		const senses: RegisterSense[] = [
+			col,
+			{ senseId: 2, gloss: 'awful', tag: 'sl' },
+			{ senseId: 3, gloss: 'crazy', tag: 'sl' }
+		];
+		for (let seed = 1; seed <= 10; seed++) {
+			const plan = planRegister(senses, seeded(seed));
+			expect(plan.map((p) => p.senseId).slice(0, 2)).toEqual([1, 1]);
+			expect([2, 3]).toContain(plan[2].senseId);
+			expect(plan[2].tag).toBe('sl');
+		}
+		// One tagged sense: all three use it.
+		expect(new Set(planRegister([col], seeded()).map((p) => p.senseId))).toEqual(new Set([1]));
+	});
+
 	it('keeps to the one polarity a tag allows', () => {
 		const derog = planRegister([{ ...col, tag: 'derog' }], seeded());
 		expect(new Set(derog.map((p) => p.polarity))).toEqual(new Set(['clash']));
