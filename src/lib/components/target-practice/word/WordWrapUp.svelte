@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { brokenSentence } from '$lib/target-practice/word/fix-items';
 	import {
+		rapidMisses,
 		wordExtras,
 		wordMisses,
+		wordRapid,
 		wordScore,
 		wordUngraded
 	} from '$lib/target-practice/word/session';
@@ -25,6 +27,8 @@
 	let extras = $derived(wordExtras(session));
 	let ungraded = $derived(wordUngraded(session));
 	let missed = $derived(wordMisses(session));
+	let rapid = $derived(wordRapid(session));
+	let rapidMissed = $derived(rapidMisses(session));
 
 	const TASKS = { type: 'Reading of', pick: 'Reading of', spell: 'Spelling of' };
 	const SENSE_TASKS = { which: 'Which meaning?', says: 'What does it say?' };
@@ -47,6 +51,12 @@
 	{#if ungraded > 0}
 		<p class="subtitle">{ungraded} couldn't be checked (not scored)</p>
 	{/if}
+	{#if rapid}
+		<p class="subtitle">Rapid round: {rapid.correct} / {rapid.total}</p>
+	{/if}
+	{#if session.load.collocation === 'failed'}
+		<p class="subtitle">Partner questions were skipped: their phrases couldn't be written.</p>
+	{/if}
 	{#if session.load.fix === 'failed'}
 		<p class="subtitle">Find and fix was skipped: its sentences couldn't be written.</p>
 	{/if}
@@ -56,7 +66,7 @@
 	<p class="tp-rule"><strong>Takeaway:</strong> {session.card.rule}</p>
 </div>
 
-{#if missed.length > 0}
+{#if missed.length > 0 || rapidMissed.length > 0}
 	<div class="card">
 		<h2 class="tp-title">To review</h2>
 		<ul class="tp-missed">
@@ -68,6 +78,15 @@
 						<p class="subtitle">You answered: {miss.answer}</p>
 						<p>Answer: {miss.item.options.find((o) => o.correct)?.text}</p>
 						{#if miss.item.kind === 'which'}<p class="tp-note">{miss.item.english}</p>{/if}
+					{:else if miss.item.drill === 'collocation'}
+						<p class="tp-instruction">
+							Which word fills the gap to mean “{miss.item.meaning}”?
+						</p>
+						<p><JaText text={miss.item.frame.text} /></p>
+						<p class="subtitle">You answered: <JaText text={miss.answer} /></p>
+						<p>
+							Answer: <JaText text={miss.item.options.find((o) => o.correct)?.phrase.text ?? ''} />
+						</p>
 					{:else if miss.item.drill === 'tiles' || miss.item.drill === 'translate'}
 						{#if miss.item.drill === 'tiles'}
 							<p class="tp-instruction">Put in order</p>
@@ -102,6 +121,14 @@
 						<p>Answer: <JaText text={miss.item.answer} /></p>
 					{/if}
 					{#if miss.feedback}<p class="tp-note">{miss.feedback}</p>{/if}
+				</li>
+			{/each}
+			{#each rapidMissed as a (a.phrase.text)}
+				<li>
+					<p class="tp-instruction">Rapid round</p>
+					<p><JaText text={a.phrase.text} /></p>
+					<p class="subtitle">{a.picked === null ? 'Too slow.' : `You picked: ${a.picked}`}</p>
+					<p>Answer: {a.meaning}</p>
 				</li>
 			{/each}
 		</ul>

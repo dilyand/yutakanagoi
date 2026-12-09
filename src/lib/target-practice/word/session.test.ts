@@ -17,7 +17,9 @@ import {
 	startWord,
 	wordLoadState,
 	wordExtras,
+	rapidMisses,
 	wordMisses,
+	wordRapid,
 	wordScore,
 	wordUngraded
 } from './session';
@@ -45,7 +47,9 @@ function item(id: string, kind: ReadingKind = 'type', spare = false): ReadingIte
 /** A session with both sets in: `items` as reading, any sense items first. */
 function loaded(items: WordItem[], spares: WordItem[] = []): WordSession {
 	const of = (list: WordItem[], drill: WordDrill) => list.filter((i) => i.drill === drill);
-	return (['reading', 'sense', 'fix', 'tiles', 'translate'] as const).reduce(
+	return (
+		['reading', 'sense', 'fix', 'collocation', 'tiles', 'translate', 'rapid'] as const
+	).reduce(
 		(state, drill) =>
 			applyItems(state, drill, { items: of(items, drill), spares: of(spares, drill) }),
 		newWordSession(wordCard)
@@ -92,7 +96,14 @@ describe('loading', () => {
 		expect(wordLoadState(failed)).toBe('failed');
 		expect(failed.message).toBe('No network.');
 		const again = beginReload(failed);
-		expect(drillsIn(again, 'pending')).toEqual(['sense', 'fix', 'tiles', 'translate']);
+		expect(drillsIn(again, 'pending')).toEqual([
+			'sense',
+			'fix',
+			'collocation',
+			'tiles',
+			'translate',
+			'rapid'
+		]);
 		expect(again.message).toBe('');
 	});
 
@@ -172,7 +183,15 @@ describe('another round', () => {
 		state = recordWordResult(state, right);
 		const next = nextWordRound(state);
 		expect(next).toMatchObject({ round: 2, at: 'not_started', card: wordCard });
-		expect(drillsIn(next, 'pending')).toEqual(['sense', 'reading', 'fix', 'tiles', 'translate']);
+		expect(drillsIn(next, 'pending')).toEqual([
+			'sense',
+			'reading',
+			'fix',
+			'collocation',
+			'tiles',
+			'translate',
+			'rapid'
+		]);
 		expect(next.seenForms).toEqual(['form-r1', 'form-r2']);
 		expect(next.seenSentences).toEqual(['m1の文']);
 	});
@@ -198,7 +217,7 @@ describe('find and fix, which arrives late', () => {
 		};
 	}
 	const early = (items: WordItem[]) =>
-		(['sense', 'reading', 'tiles', 'translate'] as const).reduce(
+		(['sense', 'reading', 'collocation', 'tiles', 'translate', 'rapid'] as const).reduce(
 			(state, drill) =>
 				applyItems(state, drill, { items: items.filter((i) => i.drill === drill), spares: [] }),
 			newWordSession(wordCard)
@@ -307,5 +326,80 @@ describe('tiles and translate, asked for together', () => {
 		const repeat = { ...made('e1', 'translate'), sentence: 'm1の文' } as WordItem;
 		state = applyItems(state, 'translate', { items: [repeat], spares: [] });
 		expect(state.items.map((i) => i.id)).toEqual(['m1']);
+	});
+});
+
+describe('the rapid round, which comes last', () => {
+	const rapid = (id = 'p1') =>
+		({ id, drill: 'rapid', kind: 'rapid', entries: [] }) as unknown as WordItem;
+	const answers = (...ok: boolean[]) =>
+		ok.map((correct) => ({
+			phrase: { text: 'フレーズ', kana: 'ふれーず' },
+			meaning: 'meaning',
+			picked: correct ? 'meaning' : null,
+			correct
+		}));
+
+	function withRapid(items: WordItem[], spares: WordItem[] = []) {
+		return startWord(
+			applyItems(loaded(items, spares), 'rapid', { items: [rapid()], spares: [] }, seeded()),
+			seeded()
+		);
+	}
+
+	it('is played after every other item', () => {
+		for (let seed = 1; seed <= 10; seed++) {
+			let state = applyItems(newWordSession(wordCard), 'sense', {
+				items: [meaning('m1')],
+				spares: []
+			});
+			state = applyItems(state, 'reading', { items: [item('r1'), item('r2')], spares: [] });
+			state = applyItems(state, 'rapid', { items: [rapid()], spares: [] });
+			state = startWord(state, seeded(seed));
+			expect(state.queue.at(-1)).toBe('p1');
+			// A set that arrives afterwards still plays ahead of it.
+			state = applyItems(
+				state,
+				'tiles',
+				{
+					items: [
+						{ id: 't1', drill: 'tiles', kind: 'tiles', sentence: 'x' } as unknown as WordItem
+					],
+					spares: []
+				},
+				seeded(seed)
+			);
+			expect(state.queue.at(-1)).toBe('p1');
+		}
+	});
+
+	it('is scored on its own, and is never a miss to review or a reason for a comeback', () => {
+		let state = withRapid([item('r1')], [item('s1', 'type', true)]);
+		state = recordWordResult(state, right);
+		expect(currentWordItem(state)?.id).toBe('p1');
+		state = recordWordResult(state, {
+			outcome: 'wrong',
+			answer: '',
+			rapid: answers(true, false, false)
+		});
+		expect(state.at).toBe('done');
+		expect(wordScore(state)).toEqual({ correct: 1, total: 1 });
+		expect(wordRapid(state)).toEqual({ correct: 1, total: 3 });
+		expect(rapidMisses(state)).toHaveLength(2);
+		expect(wordMisses(state)).toEqual([]);
+		expect(state.comebacks).toBe(0);
+	});
+
+	it('has a miss before it bring its comeback back ahead of it', () => {
+		let state = withRapid([item('r1')], [item('s1', 'type', true)]);
+		state = recordWordResult(state, wrong);
+		expect(state.queue).toEqual(['r1', 's1', 'p1']);
+	});
+
+	it('is not counted as a question the grader could not check', () => {
+		let state = withRapid([item('r1')]);
+		state = recordWordResult(state, right);
+		state = recordWordResult(state, { outcome: 'neutral', answer: '', rapid: answers(true) });
+		expect(wordUngraded(state)).toBe(0);
 	});
 });

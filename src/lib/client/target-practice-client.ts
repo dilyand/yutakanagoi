@@ -6,6 +6,7 @@ import type { CandidatesResponse, CardResponse, RecentTarget } from '$lib/target
 import type { Card, TargetType, WordCard } from '$lib/target-practice/types';
 import type { ComposeSet } from '$lib/target-practice/word/compose';
 import type { FixSet } from '$lib/target-practice/word/fix-items';
+import type { PartnerSet } from '$lib/target-practice/word/partner-items';
 import type { ReadingSet } from '$lib/target-practice/word/reading-items';
 import type { SenseSet } from '$lib/target-practice/word/sense-items';
 
@@ -65,6 +66,11 @@ export function wordFix(card: WordCard, avoid: string[]): Promise<FixSet> {
 /** The Word session's tiles and translate sentences: written and checked together. */
 export function wordCompose(card: WordCard, avoid: string[]): Promise<ComposeSet> {
 	return apiPost('/api/target/word/compose', { card, avoid });
+}
+
+/** The Word session's collocation and rapid-round items: written and checked together. */
+export function wordPartners(card: WordCard, avoid: string[]): Promise<PartnerSet> {
+	return apiPost('/api/target/word/partners', { card, avoid });
 }
 
 /** The Word session's reading items: built from the dictionary, no model call. */

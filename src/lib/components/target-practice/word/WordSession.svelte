@@ -6,7 +6,9 @@
 	import { currentWordItem } from '$lib/target-practice/word/session';
 	import type { ResultInput, WordSession } from '$lib/target-practice/word/session';
 	import FlagButton from '../FlagButton.svelte';
+	import CollocationItem from './CollocationItem.svelte';
 	import FixItem from './FixItem.svelte';
+	import RapidItem from './RapidItem.svelte';
 	import ReadingItem from './ReadingItem.svelte';
 	import SenseItem from './SenseItem.svelte';
 	import TilesItem from './TilesItem.svelte';
@@ -31,7 +33,9 @@
 		reading: 'Reading',
 		fix: 'Find and fix',
 		tiles: 'Tiles',
-		translate: 'Translate'
+		translate: 'Translate',
+		collocation: 'Partner',
+		rapid: 'Rapid round'
 	};
 
 	let item = $derived(currentWordItem(session));
@@ -63,6 +67,14 @@
 					onDone={onResult}
 					onReport={(value) => (response = { id: item!.id, value })}
 				/>
+			{:else if item.drill === 'collocation'}
+				<CollocationItem
+					{item}
+					onDone={onResult}
+					onReport={(value) => (response = { id: item!.id, value })}
+				/>
+			{:else if item.drill === 'rapid'}
+				<RapidItem {item} targetKey={targetKey(session.card)} onDone={onResult} />
 			{:else if item.drill === 'tiles'}
 				<TilesItem
 					{item}
@@ -84,13 +96,15 @@
 					onReport={(value) => (response = { id: item!.id, value })}
 				/>
 			{/if}
-			<FlagButton
-				type="word"
-				targetKey={targetKey(session.card)}
-				phase={item.drill}
-				item={flagItemPayload(item, response?.id === item.id ? response.value : null)}
-				reasons={ITEM_FLAG_REASONS}
-			/>
+			{#if item.drill !== 'rapid'}
+				<FlagButton
+					type="word"
+					targetKey={targetKey(session.card)}
+					phase={item.drill}
+					item={flagItemPayload(item, response?.id === item.id ? response.value : null)}
+					reasons={ITEM_FLAG_REASONS}
+				/>
+			{/if}
 		</div>
 	{/key}
 	<p class="cancel"><button onclick={onFinish}>End session</button></p>

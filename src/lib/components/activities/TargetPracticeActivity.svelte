@@ -10,6 +10,7 @@
 		wordCompose,
 		wordReading,
 		wordFix,
+		wordPartners,
 		wordSense
 	} from '$lib/client/target-practice-client';
 	import { clearSnapshot, loadSnapshot, saveSnapshot } from '$lib/client/target-practice-storage';
@@ -332,6 +333,9 @@
 		[drill]: WordDrill[]
 	): Promise<Partial<Record<WordDrill, WordSet>>> {
 		if (drill === 'tiles') return wordCompose(card, seenSentences).then((sets) => ({ ...sets }));
+		if (drill === 'collocation') {
+			return wordPartners(card, seenSentences).then((sets) => ({ ...sets }));
+		}
 		const one: Promise<WordSet> =
 			drill === 'reading'
 				? wordReading(card, seenForms)

@@ -1,6 +1,8 @@
 import { normalizeAnswer } from '../normalize';
 import type { WordCard } from '../types';
 import type { FixItem } from './fix-items';
+import { shownPhrases } from './partner-items';
+import type { CollocationItem, RapidAnswer, RapidItem } from './partner-items';
 import type { ReadingItem, Rng } from './reading-items';
 import type { SenseItem } from './sense-items';
 import type { TileItem } from './tile-items';
@@ -14,16 +16,33 @@ import type { TranslateItem } from './translate-items';
  * first two; a later set joins the unplayed part when it arrives.
  */
 
-export type WordItem = ReadingItem | SenseItem | FixItem | TileItem | TranslateItem;
+export type WordItem =
+	ReadingItem | SenseItem | FixItem | TileItem | TranslateItem | CollocationItem | RapidItem;
 export type WordDrill = WordItem['drill'];
 
 /** Playing order: all of sense in context first, then the rest, mixed. */
-export const DRILL_ORDER: readonly WordDrill[] = ['sense', 'reading', 'fix', 'tiles', 'translate'];
+export const DRILL_ORDER: readonly WordDrill[] = [
+	'sense',
+	'reading',
+	'fix',
+	'collocation',
+	'tiles',
+	'translate',
+	'rapid'
+];
 /** The drills Start does not wait for, and that are skipped if they fail. */
-const LATE_DRILLS: readonly WordDrill[] = ['fix', 'tiles', 'translate'];
+const LATE_DRILLS: readonly WordDrill[] = ['fix', 'collocation', 'tiles', 'translate', 'rapid'];
+/** The drills that come after everything else is played. */
+const TAIL_DRILLS: readonly WordDrill[] = ['rapid'];
 
 /** The drills that are asked for in one request each. */
-const BATCHES: readonly WordDrill[][] = [['sense'], ['reading'], ['fix'], ['tiles', 'translate']];
+const BATCHES: readonly WordDrill[][] = [
+	['sense'],
+	['reading'],
+	['fix'],
+	['collocation', 'rapid'],
+	['tiles', 'translate']
+];
 
 /** The requests that cover `drills`. */
 export function batchesFor(drills: WordDrill[]): WordDrill[][] {
@@ -53,15 +72,17 @@ export interface WordResult {
 	answer: string;
 	/** What was wrong with that answer in particular, when something says so. */
 	feedback?: string;
+	/** The rapid round: its phrases and what was picked. Scored on its own line. */
+	rapid?: RapidAnswer[];
 	/** A comeback item: extra practice, not scored. */
 	extra: boolean;
 }
 
-export type ResultInput = Pick<WordResult, 'outcome' | 'answer' | 'feedback'>;
+export type ResultInput = Pick<WordResult, 'outcome' | 'answer' | 'feedback' | 'rapid'>;
 
 export interface WordSession {
 	kind: 'word';
-	v: 4;
+	v: 5;
 	round: number;
 	card: WordCard;
 	load: Record<WordDrill, LoadState>;
@@ -90,13 +111,15 @@ export function newWordSession(
 ): WordSession {
 	return {
 		kind: 'word',
-		v: 4,
+		v: 5,
 		round,
 		card,
 		load: {
 			sense: 'pending',
 			reading: 'pending',
 			fix: 'pending',
+			collocation: 'pending',
+			rapid: 'pending',
 			tiles: 'pending',
 			translate: 'pending'
 		},
@@ -118,10 +141,17 @@ function setLoad(state: WordSession, drill: WordDrill, load: LoadState): WordSes
 	return { ...state, load: { ...state.load, [drill]: load } };
 }
 
+/** Where the items that come last begin (the end when there are none). */
+function tailStart(queue: string[], drillOf: (id: string) => WordDrill | undefined): number {
+	const at = queue.findIndex((id) => TAIL_DRILLS.includes(drillOf(id)!));
+	return at < 0 ? queue.length : at;
+}
+
 /**
  * Puts a late drill's items into the order from `from` on, each at a random place
- * where its neighbours are other drills (at the end when there is none), between
- * two of a kind where it can. Translate goes in the second half.
+ * where its neighbours are other drills (at the end of the middle when there is
+ * none), between two of a kind where it can. Translate goes in the second half and
+ * everything but the tail drills stays ahead of them; those go last.
  */
 function weave(
 	queue: string[],
@@ -133,19 +163,24 @@ function weave(
 	const mixed = [...queue];
 	const lead = mixed.findLastIndex((id) => drillOf(id) === 'sense') + 1;
 	for (const id of ids) {
-		const drill = drillOf(id);
-		const half = lead + Math.ceil((mixed.length - lead) / 2);
+		const drill = drillOf(id)!;
+		if (TAIL_DRILLS.includes(drill)) {
+			mixed.push(id);
+			continue;
+		}
+		const end = tailStart(mixed, drillOf);
+		const half = lead + Math.ceil((end - lead) / 2);
 		const start = Math.max(from, lead, drill === 'translate' ? half : 0);
 		const places = [];
 		const between = [];
-		for (let at = start; at <= mixed.length; at++) {
+		for (let at = start; at <= end; at++) {
 			const [before, after] = [drillOf(mixed[at - 1]), drillOf(mixed[at])];
 			if (before === drill || after === drill) continue;
 			places.push(at);
 			if (before && before === after) between.push(at);
 		}
 		const best = between.length > 0 ? between : places;
-		mixed.splice(best[Math.floor(rng() * best.length)] ?? mixed.length, 0, id);
+		mixed.splice(best[Math.floor(rng() * best.length)] ?? end, 0, id);
 	}
 	return mixed;
 }
@@ -164,7 +199,10 @@ export function applyItems(
 	rng: Rng = Math.random
 ): WordSession {
 	// The sets are written apart, so the same sentence could come twice.
-	const sentenceOf = (i: WordItem) => (i.drill === 'reading' ? [] : [normalizeAnswer(i.sentence)]);
+	const sentenceOf = (i: WordItem) =>
+		i.drill === 'reading' || i.drill === 'collocation' || i.drill === 'rapid'
+			? []
+			: [normalizeAnswer(i.sentence)];
 	const others = [...state.items, ...state.spares].filter((i) => i.drill !== drill);
 	const taken = new Set(others.flatMap(sentenceOf));
 	const place = (have: WordItem[], more: WordItem[]) =>
@@ -247,11 +285,14 @@ export function recordWordResult(state: WordSession, result: ResultInput): WordS
 	const results = [...state.results, { itemId: item.id, ...result, extra }];
 
 	let { queue, comebacks } = state;
-	if (result.outcome === 'wrong' && !extra && comebacks < MAX_COMEBACKS) {
+	if (result.outcome === 'wrong' && !result.rapid && !extra && comebacks < MAX_COMEBACKS) {
 		const unused = state.spares.filter((s) => s.drill === item.drill && !queue.includes(s.id));
 		const spare = unused.find((s) => s.kind === item.kind) ?? unused[0];
 		if (spare) {
-			const at = Math.min(state.pos + 1 + COMEBACK_GAP, queue.length);
+			const at = Math.min(
+				state.pos + 1 + COMEBACK_GAP,
+				tailStart(queue, (id) => findItem(state, id)?.drill)
+			);
 			queue = [...queue.slice(0, at), spare.id, ...queue.slice(at)];
 			comebacks += 1;
 		}
@@ -271,7 +312,7 @@ export interface Tally {
 }
 
 function tally(results: WordResult[]): Tally {
-	const graded = results.filter((r) => r.outcome !== 'neutral');
+	const graded = results.filter((r) => r.outcome !== 'neutral' && !r.rapid);
 	return { correct: graded.filter((r) => r.outcome === 'correct').length, total: graded.length };
 }
 
@@ -282,7 +323,20 @@ export function wordScore(state: WordSession): Tally {
 
 /** How many answers the grader could not check. */
 export function wordUngraded(state: WordSession): number {
-	return state.results.filter((r) => r.outcome === 'neutral').length;
+	return state.results.filter((r) => r.outcome === 'neutral' && !r.rapid).length;
+}
+
+/** The rapid round's own score, or null when it was not played. */
+export function wordRapid(state: WordSession): Tally | null {
+	const answers = state.results.flatMap((r) => r.rapid ?? []);
+	return answers.length === 0
+		? null
+		: { correct: answers.filter((a) => a.correct).length, total: answers.length };
+}
+
+/** The rapid round's misses, for review. */
+export function rapidMisses(state: WordSession): RapidAnswer[] {
+	return state.results.flatMap((r) => r.rapid ?? []).filter((a) => !a.correct);
 }
 
 /** The comebacks that were answered, reported beside the score. */
@@ -291,13 +345,13 @@ export function wordExtras(state: WordSession): Tally {
 }
 
 export interface WordMiss extends WordResult {
-	item: WordItem;
+	item: Exclude<WordItem, RapidItem>;
 }
 
 export function wordMisses(state: WordSession): WordMiss[] {
 	return state.results.flatMap((r) => {
 		const item = findItem(state, r.itemId);
-		return r.outcome === 'wrong' && item ? [{ ...r, item }] : [];
+		return r.outcome === 'wrong' && item && item.drill !== 'rapid' ? [{ ...r, item }] : [];
 	});
 }
 
@@ -315,7 +369,13 @@ export function nextWordRound(state: WordSession): WordSession {
 			),
 			sentences: keep(
 				state.seenSentences,
-				shown.flatMap((i) => (i.drill === 'reading' ? [] : [i.sentence]))
+				shown.flatMap((i) =>
+					i.drill === 'reading'
+						? []
+						: i.drill === 'collocation' || i.drill === 'rapid'
+							? shownPhrases(i)
+							: [i.sentence]
+				)
 			)
 		},
 		state.round + 1

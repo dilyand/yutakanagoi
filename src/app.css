@@ -1073,6 +1073,34 @@ span.tp-tile {
 	color: var(--color-text-secondary);
 }
 
+/* The rapid round's bar: runs out over the time allowed. */
+.tp-timer {
+	height: var(--space-2);
+	background: var(--color-border);
+	border-radius: 999px;
+	overflow: hidden;
+}
+
+.tp-timer__bar {
+	height: 100%;
+	background: var(--color-accent);
+	transform-origin: left;
+	animation: tp-timer linear forwards;
+}
+
+.tp-timer__bar--paused {
+	animation-play-state: paused;
+}
+
+@keyframes tp-timer {
+	from {
+		transform: scaleX(1);
+	}
+	to {
+		transform: scaleX(0);
+	}
+}
+
 .tp-tile--gap {
 	min-width: var(--tap-target-min);
 	min-height: var(--tap-target-min);
