@@ -397,7 +397,13 @@ output. There's no chunk-cutting or boundary-detection step — see
   year of the first commit, a fixed historical fact, never change it)
   combined with `new Date().getFullYear()` computed at render time, so it
   silently becomes "2026–2027" etc. once a new year starts. Nothing here
-  needs a manual touch at release time.
+  needs a manual touch at release time. Its second line is the JMdict
+  acknowledgement the EDRDG licence asks for on every screen that shows
+  dictionary material (word cards and drills do); the footer is on every
+  screen, so it lives here rather than in each component. It follows
+  EDRDG's sample wording (https://www.edrdg.org/edrdg/sample.html) and
+  links the JMdict project page, EDRDG and the licence, reusing README's
+  Credits wording and URLs. Keep it if the footer is ever restructured.
 
 ---
 
