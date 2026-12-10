@@ -26,7 +26,8 @@ import {
 import type { WordDrill, WordItem, WordSession } from './session';
 import type { FixItem } from './fix-items';
 import type { SenseItem } from './sense-items';
-import { card, seeded } from './test-support';
+import { freeSetFor } from './free-items';
+import { card, entry, seeded } from './test-support';
 
 const wordCard = card('厳しい', 'きびしい', 'severe');
 
@@ -497,6 +498,36 @@ describe('the free sentence, which comes at the very end', () => {
 		expect(state.comebacks).toBe(0);
 		expect(state.at).toBe('done');
 		expect(wordMisses(state).map((m) => m.itemId)).toEqual(['f1']);
+	});
+
+	it('has an id of its own, so a find and fix item never stands in for it', () => {
+		const real = freeSetFor(
+			wordCard,
+			entry(1, '厳しい', 'きびしい', ['adj-i'], ['severe']),
+			[],
+			[],
+			seeded(1)
+		).items[0];
+		// Find and fix items are named f1, f2, ... after their place in the plan.
+		const fix = {
+			id: 'f1',
+			drill: 'fix',
+			kind: 'fix',
+			sentence: '直した文'
+		} as unknown as WordItem;
+		let state = applyItems(fresh(), 'sense', { items: [meaning('m1')], spares: [] });
+		state = applyItems(state, 'reading', { items: [item('r1')], spares: [] });
+		state = applyItems(state, 'free', { items: [real], spares: [] });
+		state = applyItems(startWord(state, seeded(1)), 'fix', { items: [fix], spares: [] }, seeded(1));
+
+		expect(new Set(state.queue).size).toBe(state.queue.length);
+		const played: string[] = [];
+		while (state.at === 'item') {
+			played.push(currentWordItem(state)!.drill);
+			state = recordWordResult(state, right);
+		}
+		expect(played.filter((d) => d === 'fix')).toHaveLength(1);
+		expect(played.filter((d) => d === 'free')).toHaveLength(1);
 	});
 
 	it('remembers its form for another round', () => {

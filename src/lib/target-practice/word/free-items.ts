@@ -91,7 +91,8 @@ export function buildFreeItem(
 	)[0];
 	const sense = shuffle(card.senses, rng)[0];
 	return {
-		id: 'f1',
+		// Not `f1`: find and fix items are `f1`, `f2`, ... and items are found by id alone.
+		id: 'free1',
 		drill: 'free',
 		kind: 'free',
 		target: card.target,
