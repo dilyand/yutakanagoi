@@ -5,6 +5,27 @@ CLAUDE.md's "Keeping this doc useful" section. Short version: this file
 records what shipped and why, briefly — current behavior lives in
 `CLAUDE.md`, deep session-specific detail lives in memory.
 
+## 3.3.0 — Target practice (Word)
+
+A new activity: name one word, confirm which one was meant, and drill it in a
+short generated session of varied exercises — sense in context, reading,
+find & fix, collocation, tiles, translate, register fit, a timed rapid round,
+a situation reply and a free sentence — with one end screen of what to review.
+It is learner-led: no spaced repetition and no progress state, only a list of
+recent targets to relaunch. Word lookup reads a slimmed JMdict copy
+(`dictionary_entries`, loaded by `npm run dictionary:import`) instead of asking
+a model, so finding a word costs nothing; every exercise sentence is written
+by one model, checked by a stronger one and by code, and anything that fails
+is dropped rather than shown.
+
+Cost is bounded by a per-user daily circuit breaker (15 lookups and 60k output
+tokens a day, no session cap) and a `TARGET_PRACTICE_ENABLED` kill switch; it
+is there to stop a bug burning credit, not to meter use. New tables
+`target_practice_history`, `target_practice_flags`, `target_practice_usage`
+and `dictionary_entries` (all additive); a flag button on every item feeds
+prompt tuning. Grammar is built on the older phase-based path but not offered
+yet, and the Kanji, Set phrase and Contrast types have no session.
+
 ## 3.2.0 — Shadowing radio
 
 A new hands-free activity (a minor bump rather than a major one like the

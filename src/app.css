@@ -209,7 +209,8 @@ button,
 input[type='text'],
 input[type='password'],
 input[type='file'],
-select {
+select,
+textarea {
 	font-family: inherit;
 	/* Inputs below 16px trigger iOS Safari's auto-zoom-on-focus, which also
 	   scrolls parts of the page out of view. Inheriting the body size (28px
@@ -233,7 +234,8 @@ button:disabled {
 }
 
 input[type='text'],
-input[type='password'] {
+input[type='password'],
+textarea {
 	width: 100%;
 	padding: var(--space-2) var(--space-3);
 }
@@ -704,4 +706,440 @@ input[type='password'] {
 	font-size: 0.85em;
 	font-weight: normal;
 	vertical-align: middle;
+}
+
+/* --- Target practice ------------------------------------------------------ */
+
+.tp-title {
+	margin: 0;
+	font-size: 1.1em;
+}
+
+.tp-row {
+	display: flex;
+	gap: var(--space-3);
+}
+
+.tp-link-button {
+	background: none;
+	border-color: transparent;
+	color: var(--color-text-secondary);
+	text-decoration: underline;
+	font-weight: 400;
+	font-size: var(--font-size-small-static);
+	min-height: auto;
+	padding: var(--space-2) 0;
+}
+
+.tp-flag {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+.tp-flag-form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	width: 100%;
+}
+
+/* Japanese text: dialogue lines (\n) break one speaker per line. */
+.ja-text {
+	white-space: pre-line;
+}
+
+.ja-focus {
+	background: var(--color-word-card-bg);
+	color: inherit;
+	border-bottom: 2px solid var(--color-accent);
+	border-radius: 2px;
+	padding: 0 0.1em;
+}
+
+.ja-block {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-1);
+}
+
+.ja-kana {
+	white-space: pre-line;
+	color: var(--color-text-secondary);
+	font-size: var(--font-size-small);
+}
+
+.reading-toggle {
+	background: none;
+	border-color: transparent;
+	color: var(--color-accent);
+	text-decoration: underline;
+	font-weight: 400;
+	font-size: var(--font-size-small-static);
+	min-height: auto;
+	padding: var(--space-2) 0;
+}
+
+.tp-chips {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.tp-chip {
+	display: inline-flex;
+	border: 1px solid var(--color-border-strong);
+	border-radius: 999px;
+	background: var(--color-surface);
+	overflow: hidden;
+}
+
+.tp-chip-main,
+.tp-chip-remove,
+.tp-chip-example {
+	border: none;
+	border-radius: 0;
+	background: none;
+}
+
+.tp-chip-main {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+}
+
+.tp-chip-remove {
+	padding: var(--space-2) var(--space-3);
+	color: var(--color-text-secondary);
+}
+
+.tp-chip-example {
+	border: 1px solid var(--color-border-strong);
+	border-radius: 999px;
+	padding: var(--space-2) var(--space-4);
+	font-size: var(--font-size-small);
+}
+
+.tp-candidates {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.tp-candidate {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-1);
+	text-align: left;
+}
+
+.tp-candidate-target {
+	font-weight: 700;
+	font-size: 1.2em;
+}
+
+.tp-candidate-reading {
+	color: var(--color-text-secondary);
+	font-size: var(--font-size-small);
+}
+
+.tp-target-card {
+	background: var(--color-word-card-bg);
+	border-color: var(--color-word-card-border);
+}
+
+.tp-target-head {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.tp-target {
+	margin: 0;
+	font-size: 1.6em;
+	font-weight: 700;
+	text-align: center;
+}
+
+.tp-target-reading {
+	margin: 0;
+	color: var(--color-text-secondary);
+}
+
+.tp-rule {
+	margin: 0;
+}
+
+.tp-facts {
+	margin: 0;
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: var(--space-2) var(--space-3);
+	font-size: var(--font-size-small);
+}
+
+.tp-facts dt {
+	font-weight: 600;
+	color: var(--color-text-secondary);
+}
+
+.tp-facts dd {
+	margin: 0;
+}
+
+.tp-senses {
+	margin: 0;
+	padding-left: 1.2em;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.tp-sense-example {
+	display: block;
+	color: var(--color-text-secondary);
+	font-size: var(--font-size-small);
+}
+
+.tp-forms {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.tp-form-gloss {
+	color: var(--color-text-secondary);
+	font-size: var(--font-size-small);
+}
+
+.tp-model-sentences {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.tp-card-nav {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--space-3);
+}
+
+.tp-card-nav button {
+	padding: var(--space-2) var(--space-3);
+}
+
+.tp-card-position {
+	color: var(--color-text-secondary);
+	font-size: var(--font-size-small);
+}
+
+.tp-item-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+
+.tp-instruction {
+	margin: 0;
+	color: var(--color-text-secondary);
+}
+
+.tp-sentence {
+	margin: 0;
+	font-size: 1.2em;
+}
+
+.tp-cue {
+	margin: 0;
+	color: var(--color-text-secondary);
+}
+
+.tp-note {
+	margin: var(--space-2) 0 0;
+	font-size: var(--font-size-small);
+}
+
+.tp-note--secondary {
+	color: var(--color-text-secondary);
+}
+
+.tp-options {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.tp-option {
+	text-align: left;
+}
+
+.tp-option:disabled {
+	opacity: 1;
+	cursor: default;
+}
+
+/* Find and fix: the sentence in tappable parts, read as a sentence. */
+.tp-parts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	font-size: 1.2em;
+}
+
+.tp-part {
+	padding: 0 var(--space-1);
+	border-color: transparent;
+	border-bottom: 2px solid var(--color-border-strong);
+	border-radius: 2px;
+}
+
+.tp-part:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.tp-part--wrong:disabled {
+	opacity: 1;
+	background: var(--color-danger-bg);
+	border-bottom-color: var(--color-danger);
+}
+
+.tp-option--correct {
+	background: var(--color-success-bg);
+	border-color: var(--color-success);
+}
+
+.tp-option--wrong {
+	background: var(--color-danger-bg);
+	border-color: var(--color-danger);
+}
+
+.tp-tiles-answer,
+.tp-tiles-bank {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.tp-tiles-answer {
+	min-height: calc(var(--tap-target-min) + var(--space-4));
+	align-items: center;
+	padding: var(--space-2);
+	border: 1px dashed var(--color-border-strong);
+	border-radius: var(--radius-md);
+}
+
+.tp-tile {
+	padding: var(--space-2) var(--space-4);
+}
+
+.tp-tile:disabled {
+	opacity: 1;
+	cursor: default;
+}
+
+.tp-tile--placed {
+	background: var(--color-word-card-bg);
+	border-color: var(--color-word-card-border);
+}
+
+button.tp-tile,
+span.tp-tile {
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+/* A piece of a long sentence that is already in place. */
+.tp-tile--given {
+	color: var(--color-text-secondary);
+}
+
+/* The rapid round's bar: runs out over the time allowed. */
+.tp-timer {
+	height: var(--space-2);
+	background: var(--color-border);
+	border-radius: 999px;
+	overflow: hidden;
+}
+
+.tp-timer__bar {
+	height: 100%;
+	background: var(--color-accent);
+	transform-origin: left;
+	animation: tp-timer linear forwards;
+}
+
+.tp-timer__bar--paused {
+	animation-play-state: paused;
+}
+
+@keyframes tp-timer {
+	from {
+		transform: scaleX(1);
+	}
+	to {
+		transform: scaleX(0);
+	}
+}
+
+.tp-tile--gap {
+	min-width: var(--tap-target-min);
+	min-height: var(--tap-target-min);
+	border: 1px dashed var(--color-border-strong);
+	border-radius: var(--radius-md);
+}
+
+.tp-scores {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.tp-scores li {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+.tp-missed {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.tp-missed li {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding-bottom: var(--space-3);
+	border-bottom: 1px solid var(--color-border);
+}
+
+.tp-missed p {
+	margin: 0;
 }
