@@ -153,6 +153,22 @@ describe('a Grammar card through checkCardResult', () => {
 		});
 	});
 
+	it('keeps the first three model sentences when the writer sends four', () => {
+		const body = {
+			...grammarModelBody(card),
+			modelSentences: [...card.modelSentences, '四つ目の文です。']
+		};
+		const checked = checkCardResult({ ok: true, card: body }, confirmed);
+		expect(checked.status === 'ok' && (checked.card as GrammarCard).modelSentences).toEqual(
+			card.modelSentences
+		);
+	});
+
+	it('accepts an empty watch-out', () => {
+		const body = { ...grammarModelBody(card), watchOut: '' };
+		expect(checkCardResult({ ok: true, card: body }, confirmed).status).toBe('ok');
+	});
+
 	it('rejects a card stored in the old shape', () => {
 		const { uses: _uses, ...old } = card; // eslint-disable-line @typescript-eslint/no-unused-vars
 		const stored = { ...old, use: 'Embeds a question.', neighbours: ['〜か否か'] };

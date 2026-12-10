@@ -152,3 +152,17 @@ describe('Grammar card fields', () => {
 		expect(system).toContain('"fits" to false');
 	});
 });
+
+describe('Grammar card prompt after the first live check', () => {
+	const { system } = cardPrompt({ type: 'grammar', target: '〜ようにする' });
+
+	it('offers the connectors the first live check found missing', () => {
+		expect(system).toContain('nonpast');
+		expect(system).toContain('nai_stem');
+	});
+
+	it('keeps restrictions to hard rules and uses to genuinely different uses', () => {
+		expect(system).toContain('Never write a tendency');
+		expect(system).toContain('is NOT a second use');
+	});
+});

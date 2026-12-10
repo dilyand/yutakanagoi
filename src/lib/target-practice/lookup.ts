@@ -3,7 +3,7 @@ import { validateTargetInput } from './input-validation';
 import { MAX_MODEL_SENTENCES, validateCard } from './validate-card';
 import type { CardCheck } from './validate-card';
 import { cardGlossFor } from './dictionary';
-import { grammarFieldsFrom } from './grammar-card';
+import { MAX_GRAMMAR_SENTENCES, grammarFieldsFrom } from './grammar-card';
 import type { DictSense, ReadingContrast } from './dictionary';
 import type { Card, TargetType, WordSense } from './types';
 
@@ -263,6 +263,10 @@ export function checkCardResult(
 		const built = grammarFieldsFrom(body, confirmed.target);
 		body = built.fields;
 		dropped = built.dropped;
+		// Told "2 or 3", the writer sometimes sends 4 (〜ほど): keep the first 3 rather than fail.
+		if (Array.isArray(body.modelSentences)) {
+			body = { ...body, modelSentences: body.modelSentences.slice(0, MAX_GRAMMAR_SENTENCES) };
+		}
 	}
 	if (confirmed.type === 'word') {
 		const built = wordSensesFrom(body.senses, listed);

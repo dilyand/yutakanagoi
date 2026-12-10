@@ -72,3 +72,43 @@ describe('attachmentRows', () => {
 		]);
 	});
 });
+
+describe('connectors added after the first live check', () => {
+	it('shows nonpast as the dictionary and negative forms only', () => {
+		expect(
+			describeAttachment('〜ようにする', {
+				verb: { connector: 'nonpast', insert: '' },
+				iAdjective: null,
+				naAdjective: null,
+				noun: null
+			})[0]
+		).toBe('verb (nonpast): 食べるようにする / 食べないようにする');
+	});
+
+	it('shows nai_stem as the negative form without ない', () => {
+		expect(
+			describeAttachment('〜ざるを得ない', {
+				verb: { connector: 'nai_stem', insert: '' },
+				iAdjective: null,
+				naAdjective: null,
+				noun: null
+			})[0]
+		).toBe('verb (nai_stem): 食べざるを得ない');
+	});
+
+	it('does not write a て or た twice when the pattern starts with the one the connector ends in', () => {
+		const only = (connector: string) => ({
+			verb: { connector, insert: '' as const },
+			iAdjective: null,
+			naAdjective: null,
+			noun: null
+		});
+		expect(describeAttachment('〜てしまう', only('te'))[0]).toBe('verb (te): 食べてしまう');
+		expect(describeAttachment('〜たことがある', only('ta'))[0]).toBe('verb (ta): 食べたことがある');
+		expect(describeAttachment('〜ておく', only('te'))[0]).toBe('verb (te): 食べておく');
+		// a pattern that does not start with it is joined as it is
+		expect(describeAttachment('〜ながら', only('masu_stem'))[0]).toBe(
+			'verb (masu_stem): 食べながら'
+		);
+	});
+});

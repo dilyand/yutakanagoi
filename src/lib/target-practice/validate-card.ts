@@ -1,6 +1,7 @@
 import { isKana, hasJapaneseScript } from './normalize';
 import {
 	MAX_GRAMMAR_NEIGHBOURS,
+	MAX_GRAMMAR_SENTENCES,
 	MAX_GRAMMAR_RESTRICTIONS,
 	MAX_GRAMMAR_USES,
 	MAX_GRAMMAR_VARIANTS
@@ -106,7 +107,7 @@ function checkBase(raw: Rec, type: TargetType, problems: string[]) {
 	if (!str(raw.rule)) problems.push('rule is missing');
 	strArray(raw.modelSentences, 'modelSentences', problems, {
 		min: type === 'grammar' ? 2 : 1,
-		max: type === 'grammar' ? 3 : MAX_MODEL_SENTENCES
+		max: type === 'grammar' ? MAX_GRAMMAR_SENTENCES : MAX_MODEL_SENTENCES
 	});
 	if (
 		Array.isArray(raw.modelSentences) &&
@@ -217,7 +218,8 @@ function checkSetPhrase(raw: Rec, problems: string[]) {
 
 function checkGrammar(raw: Rec, problems: string[]) {
 	if (!str(raw.form)) problems.push('form is missing');
-	if (!str(raw.watchOut)) problems.push('watchOut is missing');
+	// May be empty: a watch-out the review disputed is dropped, not the card.
+	if (typeof raw.watchOut !== 'string') problems.push('watchOut must be a string');
 
 	const uses = raw.uses;
 	if (!Array.isArray(uses) || uses.length < 1 || uses.length > MAX_GRAMMAR_USES) {

@@ -17,6 +17,13 @@ const SAMPLE: Record<HostClass, { word: string; wordClass: WordClass; label: str
 	noun: { word: '学生', wordClass: 'copula', label: 'noun' }
 };
 
+const NONPAST_IDS: Record<HostClass, string[]> = {
+	verb: ['nai'],
+	iAdjective: ['negative'],
+	naAdjective: ['negative'],
+	noun: ['negative']
+};
+
 const PLAIN_IDS: Record<HostClass, string[]> = {
 	verb: ['ta', 'nai', 'nakatta'],
 	iAdjective: ['past', 'negative', 'past_negative'],
@@ -31,6 +38,11 @@ function hostForms(hostClass: HostClass, connector: string, insert: string): str
 	try {
 		if (connector === 'dict') return [word];
 		if (connector === 'masu_stem') return [conjugate(word, wordClass, 'masu').replace(/ます$/, '')];
+		if (connector === 'nai_stem') return [conjugate(word, wordClass, 'nai').replace(/ない$/, '')];
+		if (connector === 'nonpast') {
+			const first = isCopula ? `${word}だ` : word;
+			return [first, ...NONPAST_IDS[hostClass].map((id) => conjugate(word, wordClass, id))];
+		}
 		if (connector === 'stem') return [isCopula ? `${word}${insert}` : word.slice(0, -1)];
 		if (connector === 'plain') {
 			const first = isCopula ? `${word}だ` : word;
@@ -42,9 +54,19 @@ function hostForms(hostClass: HostClass, connector: string, insert: string): str
 	}
 }
 
-/** The pattern written after a host form: its first 〜 slot is replaced by the host. */
-function joined(target: string, host: string): string {
-	return target.includes('〜') ? target.replace('〜', host) : `${host}${target}`;
+/**
+ * The pattern written after a host form: its first 〜 slot is replaced by the host. A pattern
+ * that itself starts with the て/た its connector ends in (〜てしまう after the て-form, 〜たことがある
+ * after the た-form) takes that kana from the host, so it is not written twice.
+ */
+function joined(target: string, host: string, connector: string): string {
+	const at = target.indexOf('〜');
+	if (at === -1) return `${host}${target}`;
+	const after = target.slice(at + 1);
+	const doubled =
+		(connector === 'te' && /[てで]$/.test(host) && /^[てで]/.test(after)) ||
+		(connector === 'ta' && /[ただ]$/.test(host) && /^[ただ]/.test(after));
+	return `${target.slice(0, at)}${host}${doubled ? after.slice(1) : after}`;
 }
 
 /** One line per host class the table lists, with example sentences built from sample words. */
@@ -62,7 +84,9 @@ export function describeAttachment(target: string, attachment: GrammarAttachment
 		const forms = hostForms(hostClass, cell.connector, cell.insert);
 		lines.push(
 			`${sample.label} (${cell.connector}${cell.insert ? `, insert ${cell.insert}` : ''}): ` +
-				(forms ? forms.map((f) => joined(target, f)).join(' / ') : '(cannot be shown)')
+				(forms
+					? forms.map((f) => joined(target, f, cell.connector)).join(' / ')
+					: '(cannot be shown)')
 		);
 	}
 	return lines;
@@ -75,6 +99,8 @@ function connectorLabel(hostClass: HostClass, connector: string, insert: string)
 	const bare = hostClass === 'naAdjective' || hostClass === 'noun';
 	if (connector === 'dict') return 'dictionary form';
 	if (connector === 'plain') return 'plain form (present, past or negative)';
+	if (connector === 'nonpast') return 'present or negative form';
+	if (connector === 'nai_stem') return 'negative stem (the form before ない)';
 	if (connector === 'masu_stem') return 'ます-stem';
 	if (connector === 'stem') {
 		if (!bare) return 'stem, without the い';
@@ -97,7 +123,7 @@ export function attachmentRows(
 		rows.push({
 			label: SAMPLE[hostClass].label,
 			how: connectorLabel(hostClass, cell.connector, cell.insert),
-			example: joined(target, forms[0])
+			example: joined(target, forms[0], cell.connector)
 		});
 	}
 	return rows;

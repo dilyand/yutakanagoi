@@ -18,6 +18,7 @@ import type {
  * are simply skipped. Only `uses` can fail a card, and that is validateCard's job.
  */
 
+export const MAX_GRAMMAR_SENTENCES = 3;
 export const MAX_GRAMMAR_USES = 3;
 export const MAX_GRAMMAR_NEIGHBOURS = 3;
 export const MAX_GRAMMAR_VARIANTS = 3;
@@ -29,16 +30,17 @@ export const MAX_RESTRICTION_LENGTH = 200;
 // How the host word is written before the pattern. Engine form ids are the ones
 // the conjugation engine can produce (so code can key an answer); the extras are
 // the three things it has no id for. `plain` means any one of the plain forms
-// (dictionary / past / negative / negative past), picked by Connect per item.
+// (dictionary / past / negative / negative past), `nonpast` only the two non-past ones (dictionary /
+// negative), each picked by Connect per item.
 
 const ids = (forms: { id: string }[]) => forms.map((f) => f.id);
 
-/** Every connector a host class accepts. Verbs: 食べる = dict, 食べ = masu_stem. い-adjectives: 高 = stem. */
+/** Every connector a host class accepts. Verbs: 食べる = dict, 食べ = masu_stem, 食べ/行か = nai_stem (the negative form without ない). い-adjectives: 高 = stem. */
 export const CONNECTORS: Record<HostClass, string[]> = {
-	verb: [...ids(VERB_FORMS), 'dict', 'plain', 'masu_stem'],
-	iAdjective: [...ids(I_ADJECTIVE_FORMS), 'dict', 'plain', 'stem'],
-	naAdjective: [...ids(COPULA_FORMS), 'stem', 'plain'],
-	noun: [...ids(COPULA_FORMS), 'stem', 'plain']
+	verb: [...ids(VERB_FORMS), 'dict', 'plain', 'nonpast', 'masu_stem', 'nai_stem'],
+	iAdjective: [...ids(I_ADJECTIVE_FORMS), 'dict', 'plain', 'nonpast', 'stem'],
+	naAdjective: [...ids(COPULA_FORMS), 'stem', 'plain', 'nonpast'],
+	noun: [...ids(COPULA_FORMS), 'stem', 'plain', 'nonpast']
 };
 
 /** The shorter list the card prompt offers (the model should reach for the everyday ones). */
@@ -46,7 +48,9 @@ export const PROMPT_CONNECTORS: Record<HostClass, string[]> = {
 	verb: [
 		'dict',
 		'plain',
+		'nonpast',
 		'masu_stem',
+		'nai_stem',
 		'nai',
 		'ta',
 		'nakatta',
@@ -65,6 +69,7 @@ export const PROMPT_CONNECTORS: Record<HostClass, string[]> = {
 	iAdjective: [
 		'dict',
 		'plain',
+		'nonpast',
 		'stem',
 		'adverbial',
 		'te',
@@ -72,8 +77,17 @@ export const PROMPT_CONNECTORS: Record<HostClass, string[]> = {
 		'past',
 		'conditional_kereba'
 	],
-	naAdjective: ['stem', 'plain', 'negative', 'past', 'past_negative', 'te', 'conditional_nara'],
-	noun: ['stem', 'plain', 'negative', 'past', 'past_negative', 'te', 'conditional_nara']
+	naAdjective: [
+		'stem',
+		'plain',
+		'nonpast',
+		'negative',
+		'past',
+		'past_negative',
+		'te',
+		'conditional_nara'
+	],
+	noun: ['stem', 'plain', 'nonpast', 'negative', 'past', 'past_negative', 'te', 'conditional_nara']
 };
 
 export const INSERTS = ['', 'な', 'の', 'である'] as const;

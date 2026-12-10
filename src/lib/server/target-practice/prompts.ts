@@ -102,17 +102,20 @@ const ATTACHMENT_INSTRUCTION =
 	'"connector" is how the host is written before the pattern, or "" if the pattern does not ' +
 	'follow that kind of word. Verb connectors: ' +
 	connectorList('verb') +
-	' (dict = 食べる; masu_stem = 食べ; plain = any one of the plain forms dict, ta, nai or nakatta, ' +
-	'as before のに; the others are the named conjugated form). い-adjective connectors: ' +
+	' (dict = 食べる; masu_stem = 食べ; nai_stem = the negative form without ない: 食べ, 行か, せ ' +
+	'(for する), as before ざるを得ない; plain = any one of the plain forms dict, ta, nai or nakatta, ' +
+	'as before のに; nonpast = only dict or nai, as before ようにする and わけにはいかない; the ' +
+	'others are the named conjugated form. The connector never repeats a て or た the pattern ' +
+	'itself starts with: for 〜てしまう use te, for 〜たことがある use ta). い-adjective connectors: ' +
 	connectorList('iAdjective') +
-	' (stem = 高, the い dropped; plain = dict, past, negative or negative past). な-adjective and noun ' +
+	' (stem = 高, the い dropped; plain = dict, past, negative or negative past; nonpast = dict or negative). な-adjective and noun ' +
 	'connectors: ' +
 	connectorList('naAdjective') +
 	' (stem = the bare word, 静か or 学生; plain = the bare word with だ, だった, ではない or ' +
-	'ではなかった; the others are the named form of the copula). "insert" is what goes between a ' +
+	'ではなかった; nonpast = だ or ではない; the others are the named form of the copula). "insert" is what goes between a ' +
 	'な-adjective or noun and the pattern when the connector is stem: "な" (静かなので), "の" ' +
 	'(学生のため), "である", or "" for the bare word (かどうか); it is "" everywhere else. Choose the ' +
-	"ONE connector that is the pattern's normal attachment; if a class takes several, use plain.";
+	"ONE connector that is the pattern's normal attachment; if a class takes several plain forms, use plain, or nonpast when only the two non-past ones.";
 
 const CARD_FIELDS: Record<TargetType, string> = {
 	word:
@@ -154,7 +157,7 @@ const CARD_FIELDS: Record<TargetType, string> = {
 		'English for the learner, including nouns and な-adjectives where they differ. "uses": the ' +
 		'distinct uses the learner must tell apart — usually ONE; two or three only when the pattern ' +
 		'really has separate uses (てしまう: finishing something / regret); never split one use into ' +
-		'shades. Each has an English "gloss" and a Japanese "example" sentence that can only be read ' +
+		'shades: the same use with a negative verb, another tense or another register is NOT a second use. Each has an English "gloss" and a Japanese "example" sentence that can only be read ' +
 		'as that use. "watchOut": the most common misunderstanding or look-alike pattern. ' +
 		'"neighbours": up to 3 patterns learners most often confuse with this one, each with ' +
 		'"pattern" (〜 notation), kana "reading", a short English "gloss" and "difference", one ' +
@@ -166,9 +169,11 @@ const CARD_FIELDS: Record<TargetType, string> = {
 		'pattern that differ in register or in speech versus writing (a casual contraction, a formal ' +
 		'or written equivalent), each with "text" (〜 notation) and an English "note" on when it is ' +
 		'used; a different pattern with a different meaning is a neighbour, not a variant; an empty ' +
-		'list if there are none. "restrictions": up to 3 short English statements of real limits on ' +
-		'what it can follow or who can be the subject (not after a past form, first person only…), ' +
-		'only ones you are sure of; an empty list if there are none. "modelSentences": 2 or 3.',
+		'list if there are none. "restrictions": up to 3 short English statements of hard grammatical ' +
+		'limits on what it can follow or who can be the subject (not after a past form, first person ' +
+		'only…), only ones that hold without exception and that you are sure of. Never write a ' +
+		'tendency: do not use typically, often, usually, mostly or rarely; if all you can say is what ' +
+		'is common, leave it out. An empty list if there are none. "modelSentences": 2 or 3.',
 	contrast:
 		'CONTRAST card. "sides": exactly two entries in the order given, each with "form" copied ' +
 		'exactly from the input, kana "reading", and an English "meaning" focused on how it differs. ' +

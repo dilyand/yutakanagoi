@@ -21,11 +21,14 @@ const RULES =
 	'would sign off on it as written; with any real doubt, set ok to false and say why in one short ' +
 	'English sentence. Do not rewrite anything. For the lists, give one verdict per entry, with n ' +
 	"the entry's number as shown. The parts: " +
-	'(1) CORE — "coreSound": the rule, the form line, the watch-out and the model sentences are ' +
-	'correct, and every model sentence is natural Japanese that really uses this pattern. If not, ' +
-	'say what is wrong in "coreProblem". ' +
+	'(1) CORE — "coreSound": the rule, the form line and the model sentences are correct, and ' +
+	'every model sentence is natural Japanese that really uses this pattern. If not, say what is ' +
+	'wrong in "coreProblem". "watchOutSound": the watch-out is correct and makes sense to a ' +
+	'learner; if it is garbled or wrong, set it to false (only the watch-out is then dropped). ' +
 	"(2) USES — each use's gloss is accurate and its example is natural and can ONLY be read as that " +
-	'use (not as another use, nor as a neighbouring pattern). ' +
+	'use (not as another use, nor as a neighbouring pattern). Each use must also be a genuinely ' +
+	'different use of the pattern: the same use with a negative verb, another tense or another ' +
+	'register is not a second use, so mark the extra one not ok. ' +
 	'(3) NEIGHBOURS — each is a real pattern a learner plausibly confuses with the target, and its ' +
 	'gloss and stated difference are accurate. ' +
 	'(4) ATTACHMENT — the examples show how the pattern is attached to a sample verb, い-adjective, ' +

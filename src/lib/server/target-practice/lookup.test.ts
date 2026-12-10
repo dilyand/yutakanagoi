@@ -261,6 +261,7 @@ describe('lookupCard, Grammar', () => {
 	const passing = {
 		coreSound: true,
 		coreProblem: '',
+		watchOutSound: true,
 		uses: [pass(1)],
 		neighbours: [pass(1), pass(2)],
 		attachmentOk: true,

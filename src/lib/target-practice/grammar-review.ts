@@ -19,6 +19,7 @@ export interface Verdict {
 export interface GrammarReview {
 	coreSound: boolean;
 	coreProblem: string;
+	watchOutSound: boolean;
 	uses: Verdict[];
 	neighbours: Verdict[];
 	attachmentOk: boolean;
@@ -56,6 +57,11 @@ export function applyGrammarReview(card: GrammarCard, review: GrammarReview): Re
 	const uses = keepPassed(card.uses, review.uses, 'use', (u) => String(u.id), dropped);
 	if (uses.length === 0) return { ok: false, problem: 'the review disputed every use' };
 
+	let watchOut = card.watchOut;
+	if (!review.watchOutSound && watchOut !== '') {
+		dropped.push('watch-out: disputed');
+		watchOut = '';
+	}
 	let attachment = card.attachment;
 	if (attachment && !review.attachmentOk) {
 		dropped.push(`attachment: ${review.attachmentWhy || 'disputed'}`);
@@ -71,6 +77,7 @@ export function applyGrammarReview(card: GrammarCard, review: GrammarReview): Re
 		dropped,
 		card: {
 			...card,
+			watchOut,
 			uses,
 			attachment,
 			register,
@@ -95,11 +102,12 @@ export function applyGrammarReview(card: GrammarCard, review: GrammarReview): Re
 
 /**
  * The card when the review could not run (model outage): the core and the uses stay,
- * the fields later drills are keyed on are removed rather than trusted unchecked.
+ * the watch-out and the fields later drills are keyed on are removed rather than trusted unchecked.
  */
 export function withoutUnreviewedFields(card: GrammarCard): GrammarCard {
 	return {
 		...card,
+		watchOut: '',
 		attachment: null,
 		register: null,
 		neighbours: [],

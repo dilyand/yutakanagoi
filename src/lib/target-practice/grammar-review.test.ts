@@ -9,6 +9,7 @@ const pass = (n: number) => ({ n, ok: true, why: '' });
 const allPass: GrammarReview = {
 	coreSound: true,
 	coreProblem: '',
+	watchOutSound: true,
 	uses: [pass(1)],
 	neighbours: [pass(1), pass(2)],
 	attachmentOk: true,
@@ -41,6 +42,12 @@ describe('applyGrammarReview', () => {
 		expect(outcome.dropped).toHaveLength(3);
 	});
 
+	it('drops a disputed watch-out and keeps the card', () => {
+		const outcome = applyGrammarReview(card, { ...allPass, watchOutSound: false });
+		expect(outcome.ok && outcome.card.watchOut).toBe('');
+		expect(outcome.ok && outcome.dropped).toEqual(['watch-out: disputed']);
+	});
+
 	it('counts a position without a verdict as not passed', () => {
 		const outcome = applyGrammarReview(card, { ...allPass, neighbours: [pass(1)] });
 		expect(outcome.ok && outcome.card.neighbours).toHaveLength(1);
@@ -65,6 +72,7 @@ describe('withoutUnreviewedFields', () => {
 		const stripped = withoutUnreviewedFields(card);
 		expect(stripped.uses).toEqual(card.uses);
 		expect(stripped.rule).toBe(card.rule);
+		expect(stripped.watchOut).toBe('');
 		expect(stripped).toMatchObject({
 			attachment: null,
 			register: null,

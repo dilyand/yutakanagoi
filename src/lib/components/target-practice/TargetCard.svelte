@@ -76,8 +76,10 @@
 						<span class="tp-sense-example"><JaText text={card.uses[0].example} /></span>
 					</dd>
 				{/if}
-				<dt>Watch out</dt>
-				<dd>{card.watchOut}</dd>
+				{#if card.watchOut}
+					<dt>Watch out</dt>
+					<dd>{card.watchOut}</dd>
+				{/if}
 			</dl>
 		{:else if card.type === 'word'}
 			{@render senses(card.senses.slice(0, SENSES_ON_MAIN_PAGE), 1)}
