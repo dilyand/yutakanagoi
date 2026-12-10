@@ -18,7 +18,7 @@ export const ACTIVITIES: ActivityDescriptor[] = [
 	{
 		id: 'target-practice',
 		label: 'Target practice drill',
-		description: 'Name one grammar pattern or word and drill it in a short generated session.'
+		description: 'Name one word and drill it in a short generated session.'
 	},
 	{
 		id: 'shadowing-drill',

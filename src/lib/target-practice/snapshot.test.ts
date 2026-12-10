@@ -58,9 +58,10 @@ describe('word snapshot', () => {
 });
 
 describe('input guidance', () => {
-	it('has guidance for every type, and only grammar and word are built', () => {
+	it('has guidance for every type, and only word is offered', () => {
 		for (const t of TARGET_TYPES) expect(GUIDANCE[t].chips.length).toBeGreaterThan(0);
-		expect([...BUILT_TYPES]).toEqual(['grammar', 'word']);
+		expect([...BUILT_TYPES]).toEqual(['word']);
+		expect(isBuilt('grammar')).toBe(false);
 		expect(isBuilt('kanji')).toBe(false);
 	});
 

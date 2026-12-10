@@ -3,9 +3,10 @@ import type { PhaseId, TargetType } from './types';
 /**
  * What the picker and the input screen show (design doc §2). The picker lists
  * only the types that are built — types ship incrementally (§14), each after
- * its own live smoke test.
+ * its own live smoke test. Grammar is built (the phase-based path) but not
+ * offered: it is added back here when it is ready to ship.
  */
-export const BUILT_TYPES: readonly TargetType[] = ['grammar', 'word'];
+export const BUILT_TYPES: readonly TargetType[] = ['word'];
 
 export function isBuilt(type: TargetType): boolean {
 	return BUILT_TYPES.includes(type);
