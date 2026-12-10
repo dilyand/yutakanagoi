@@ -145,6 +145,53 @@ export async function fetchShadowingChunkStates(
 	}));
 }
 
+/**
+ * Radio's listen counts for the given library chunk ids (chunks never
+ * listened to have no row, so are absent from the map). Batched like
+ * fetchShadowingChunkStates, for the same URL-length reason.
+ */
+export async function fetchRadioListenCounts(
+	supabase: SupabaseClient,
+	userId: number,
+	libraryChunkIds: string[]
+): Promise<Map<string, number>> {
+	const counts = new Map<string, number>();
+	for (let i = 0; i < libraryChunkIds.length; i += CHUNK_ID_BATCH_SIZE) {
+		const batch = libraryChunkIds.slice(i, i + CHUNK_ID_BATCH_SIZE);
+		const { data, error } = await withRetry(() =>
+			supabase
+				.from('shadowing_radio_listens')
+				.select('chunk_id, listen_count')
+				.eq('user_id', userId)
+				.in('chunk_id', batch)
+		);
+		if (error) throw error;
+		for (const row of (data ?? []) as { chunk_id: string; listen_count: number }[]) {
+			counts.set(row.chunk_id, row.listen_count);
+		}
+	}
+	return counts;
+}
+
+/**
+ * Adds one listen to a clip's count (atomically, in the database). An id
+ * that isn't one of this user's chunks is ignored there, so a client-supplied
+ * id can't create rows for another user's or a made-up clip.
+ */
+export async function recordRadioListen(
+	supabase: SupabaseClient,
+	userId: number,
+	chunkId: string
+): Promise<void> {
+	const { error } = await withRetry(() =>
+		supabase.rpc('increment_shadowing_radio_listen', {
+			p_user_id: userId,
+			p_chunk_id: chunkId
+		})
+	);
+	if (error) throw error;
+}
+
 /** The latest shadowing session_index this user has started, or 0 if they've never started one. */
 export async function getLatestSessionIndex(
 	supabase: SupabaseClient,

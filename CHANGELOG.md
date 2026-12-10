@@ -5,6 +5,15 @@ CLAUDE.md's "Keeping this doc useful" section. Short version: this file
 records what shipped and why, briefly — current behavior lives in
 `CLAUDE.md`, deep session-specific detail lives in memory.
 
+## 3.3.1 — Radio plays the least-listened clips first
+
+Shadowing radio no longer takes its order from the drill's progress. It keeps
+its own listen count per clip (`shadowing_radio_listens`) and, each time it
+fetches a playlist, plays the least-listened clips first, ties in random
+order. A clip is counted once its last repeat finishes. Counts start from how
+often each clip has been drilled. Radio still never changes the drill's
+progress.
+
 ## 3.3.0 — Target practice (Word)
 
 A new activity: name one word, confirm which one was meant, and drill it in a

@@ -13,8 +13,7 @@ vi.mock('$lib/server/supabase', () => ({
 const mocks = vi.hoisted(() => ({
 	verifyUserExists: vi.fn(),
 	fetchChunkLibrary: vi.fn(),
-	fetchShadowingChunkStates: vi.fn(),
-	getLatestSessionIndex: vi.fn(),
+	fetchRadioListenCounts: vi.fn(),
 	insertSessionRow: vi.fn(),
 	completeSession: vi.fn(),
 	upsertChunkStates: vi.fn(),
@@ -33,8 +32,7 @@ vi.mock('$lib/server/shadowing-repository', async (importOriginal) => {
 	return {
 		...actual,
 		fetchChunkLibrary: mocks.fetchChunkLibrary,
-		fetchShadowingChunkStates: mocks.fetchShadowingChunkStates,
-		getLatestSessionIndex: mocks.getLatestSessionIndex,
+		fetchRadioListenCounts: mocks.fetchRadioListenCounts,
 		insertSessionRow: mocks.insertSessionRow,
 		completeSession: mocks.completeSession,
 		upsertChunkStates: mocks.upsertChunkStates,
@@ -96,92 +94,73 @@ describe('POST /api/shadowing/radio/playlist', () => {
 		expect(mocks.fetchChunkLibrary).not.toHaveBeenCalled();
 	});
 
-	it('returns an empty playlist for an empty library without fetching chunk states', async () => {
+	it('returns an empty playlist for an empty library without fetching counts', async () => {
 		mocks.verifyUserExists.mockResolvedValueOnce(undefined);
 		mocks.fetchChunkLibrary.mockResolvedValueOnce([]);
-		mocks.getLatestSessionIndex.mockResolvedValueOnce(0);
 
 		const response = await POST(makeEvent({ userId: 1 }));
 
 		expect(await response.json()).toEqual({ chunkIds: [] });
-		expect(mocks.fetchShadowingChunkStates).not.toHaveBeenCalled();
+		expect(mocks.fetchRadioListenCounts).not.toHaveBeenCalled();
 	});
 
-	it('returns the whole library (not capped at 10), new chunks in introduction order', async () => {
+	it('returns the whole library (not capped at 10), every clip once', async () => {
 		mocks.verifyUserExists.mockResolvedValueOnce(undefined);
 		mocks.fetchChunkLibrary.mockResolvedValueOnce(fakeLibrary(25));
-		mocks.getLatestSessionIndex.mockResolvedValueOnce(0);
-		mocks.fetchShadowingChunkStates.mockResolvedValueOnce([]);
+		mocks.fetchRadioListenCounts.mockResolvedValueOnce(new Map());
 
 		const body = await (await POST(makeEvent({ userId: 1 }))).json();
 
-		expect(body.chunkIds).toEqual(fakeLibrary(25).map((c) => c.chunkId));
+		expect(body.chunkIds).toHaveLength(25);
+		expect(new Set(body.chunkIds)).toEqual(new Set(fakeLibrary(25).map((c) => c.chunkId)));
 	});
 
-	it('orders due chunks before new chunks, using latest session index + 1 as "now"', async () => {
+	it('orders least-listened first and most-listened last', async () => {
+		mocks.verifyUserExists.mockResolvedValueOnce(undefined);
+		mocks.fetchChunkLibrary.mockResolvedValueOnce(fakeLibrary(4));
+		mocks.fetchRadioListenCounts.mockResolvedValueOnce(
+			new Map([
+				['rec:1:00', 9],
+				['rec:1:01', 1],
+				['rec:1:02', 4],
+				['rec:1:03', 2]
+			])
+		);
+
+		const body = await (await POST(makeEvent({ userId: 1 }))).json();
+
+		expect(body.chunkIds).toEqual(['rec:1:01', 'rec:1:03', 'rec:1:02', 'rec:1:00']);
+	});
+
+	it('puts never-listened clips before listened ones', async () => {
 		mocks.verifyUserExists.mockResolvedValueOnce(undefined);
 		mocks.fetchChunkLibrary.mockResolvedValueOnce(fakeLibrary(3));
-		mocks.getLatestSessionIndex.mockResolvedValueOnce(4);
-		// box 0 is due every session: last seen at 4, so due at session 5 (= latest + 1).
-		mocks.fetchShadowingChunkStates.mockResolvedValueOnce([
-			{ word: 'rec:1:02', box: 0, lastSession: 4, box4Streak: 0 }
-		]);
+		mocks.fetchRadioListenCounts.mockResolvedValueOnce(new Map([['rec:1:00', 2]]));
 
 		const body = await (await POST(makeEvent({ userId: 1 }))).json();
 
-		expect(body.chunkIds).toEqual(['rec:1:02', 'rec:1:00', 'rec:1:01']);
+		expect(body.chunkIds[2]).toBe('rec:1:00');
 	});
 
-	it('uses exactly latest session index + 1 as "now" — not latest, not latest + 2', async () => {
+	it('verifies and queries as the session user, counts restricted to the library it just fetched', async () => {
 		mocks.verifyUserExists.mockResolvedValueOnce(undefined);
-		mocks.fetchChunkLibrary.mockResolvedValueOnce(fakeLibrary(3));
-		mocks.getLatestSessionIndex.mockResolvedValueOnce(4);
-		// box 1 is due every 2 sessions: last seen at 4, so due from session 6.
-		// At "now" = 5 it's NOT due yet, so it sorts after the never-heard chunks;
-		// a "now" of latest + 2 (6) would wrongly make it due and put it first.
-		mocks.fetchShadowingChunkStates.mockResolvedValueOnce([
-			{ word: 'rec:1:02', box: 1, lastSession: 4, box4Streak: 0 }
-		]);
-
-		const body = await (await POST(makeEvent({ userId: 1 }))).json();
-
-		expect(body.chunkIds).toEqual(['rec:1:00', 'rec:1:01', 'rec:1:02']);
-	});
-
-	it('verifies and queries as the session user', async () => {
-		mocks.verifyUserExists.mockResolvedValueOnce(undefined);
-		mocks.fetchChunkLibrary.mockResolvedValueOnce([]);
-		mocks.getLatestSessionIndex.mockResolvedValueOnce(0);
+		mocks.fetchChunkLibrary.mockResolvedValueOnce(fakeLibrary(2));
+		mocks.fetchRadioListenCounts.mockResolvedValueOnce(new Map());
 
 		await POST(makeEvent({ userId: 42 }));
 
 		expect(mocks.verifyUserExists).toHaveBeenCalledWith(expect.anything(), 42);
 		expect(mocks.fetchChunkLibrary).toHaveBeenCalledWith(expect.anything(), 42);
-		expect(mocks.getLatestSessionIndex).toHaveBeenCalledWith(expect.anything(), 42);
-	});
-
-	it('fetches chunk states restricted to the library it just fetched', async () => {
-		mocks.verifyUserExists.mockResolvedValueOnce(undefined);
-		mocks.fetchChunkLibrary.mockResolvedValueOnce(fakeLibrary(2));
-		mocks.getLatestSessionIndex.mockResolvedValueOnce(1);
-		mocks.fetchShadowingChunkStates.mockResolvedValueOnce([]);
-
-		await POST(makeEvent({ userId: 7 }));
-
-		expect(mocks.fetchChunkLibrary).toHaveBeenCalledWith(expect.anything(), 7);
-		expect(mocks.fetchShadowingChunkStates).toHaveBeenCalledWith(expect.anything(), 7, [
+		expect(mocks.fetchRadioListenCounts).toHaveBeenCalledWith(expect.anything(), 42, [
 			'rec:1:00',
 			'rec:1:01'
 		]);
 	});
 
-	it('never writes — no session row, no progress, no attempts, no flag, and mints no signed URLs', async () => {
+	it('never writes drill progress, and mints no signed URLs', async () => {
 		mocks.verifyUserExists.mockResolvedValue(undefined);
 		mocks.fetchChunkLibrary.mockResolvedValue(fakeLibrary(5));
-		mocks.getLatestSessionIndex.mockResolvedValue(3);
-		mocks.fetchShadowingChunkStates.mockResolvedValue([
-			{ word: 'rec:1:01', box: 2, lastSession: 1, box4Streak: 0 }
-		]);
+		mocks.fetchRadioListenCounts.mockResolvedValue(new Map([['rec:1:01', 2]]));
 
 		await POST(makeEvent({ userId: 1 }));
 
@@ -194,8 +173,7 @@ describe('POST /api/shadowing/radio/playlist', () => {
 	it('rejects with 429 once the per-IP rate limit is exceeded', async () => {
 		mocks.verifyUserExists.mockResolvedValue(undefined);
 		mocks.fetchChunkLibrary.mockResolvedValue(fakeLibrary(1));
-		mocks.getLatestSessionIndex.mockResolvedValue(0);
-		mocks.fetchShadowingChunkStates.mockResolvedValue([]);
+		mocks.fetchRadioListenCounts.mockResolvedValue(new Map());
 
 		const ip = `198.51.100.${Math.floor(Math.random() * 255)}`;
 		for (let i = 0; i < 20; i++) {
