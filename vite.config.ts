@@ -6,9 +6,15 @@ import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8'));
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
 	define: {
-		__APP_VERSION__: JSON.stringify(pkg.version)
+		__APP_VERSION__: JSON.stringify(pkg.version),
+		// Target practice types that are built but not yet released (see
+		// input-guidance.ts) show in `vite dev` and in Vercel Preview builds, so
+		// they can be smoke-tested, and never in a Production build.
+		__SHOW_UNRELEASED_TYPES__: JSON.stringify(
+			command === 'serve' || process.env.VERCEL_ENV === 'preview'
+		)
 	},
 	plugins: [
 		sveltekit({
@@ -81,4 +87,4 @@ export default defineConfig({
 			}
 		})
 	]
-});
+}));

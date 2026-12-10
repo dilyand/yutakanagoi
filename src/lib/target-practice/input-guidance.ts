@@ -3,10 +3,22 @@ import type { PhaseId, TargetType } from './types';
 /**
  * What the picker and the input screen show (design doc §2). The picker lists
  * only the types that are built — types ship incrementally (§14), each after
- * its own live smoke test. Grammar is built (the phase-based path) but not
- * offered: it is added back here when it is ready to ship.
+ * its own live smoke test.
  */
-export const BUILT_TYPES: readonly TargetType[] = ['word'];
+const RELEASED_TYPES: readonly TargetType[] = ['word'];
+
+/**
+ * Built but not released: offered only in dev and Vercel Preview builds (see
+ * `__SHOW_UNRELEASED_TYPES__` in vite.config.ts), so they can be smoke-tested
+ * before they ship. Grammar is being redone; move it to RELEASED_TYPES when it
+ * is ready.
+ */
+const UNRELEASED_TYPES: readonly TargetType[] = ['grammar'];
+
+export const BUILT_TYPES: readonly TargetType[] =
+	typeof __SHOW_UNRELEASED_TYPES__ !== 'undefined' && __SHOW_UNRELEASED_TYPES__
+		? [...RELEASED_TYPES, ...UNRELEASED_TYPES]
+		: RELEASED_TYPES;
 
 export function isBuilt(type: TargetType): boolean {
 	return BUILT_TYPES.includes(type);
