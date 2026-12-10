@@ -3,7 +3,12 @@ import { normalizeAnswer } from '$lib/target-practice/normalize';
 import { spareQuota } from '$lib/target-practice/generation';
 import type { GenerationStage, RegenerationRequest } from '$lib/target-practice/generation';
 import { PHASE_KINDS, skeletonFor } from '$lib/target-practice/skeleton';
-import { TARGET_TYPES, CONTRAST_KINDS } from '$lib/target-practice/types';
+import {
+	TARGET_TYPES,
+	CONTRAST_KINDS,
+	REGISTER_LEVELS,
+	REGISTER_MEDIA
+} from '$lib/target-practice/types';
 import { MAX_INSTRUCTION_JAPANESE_RUN } from '$lib/target-practice/validate-items';
 import type { Card, PhaseId, TargetType } from '$lib/target-practice/types';
 import type { ModelCardResult } from '$lib/target-practice/lookup';
@@ -100,14 +105,48 @@ const SetPhraseBody = z.object({
 	watchOuts: z.array(z.string())
 });
 
+// Factories, not shared instances: a reused zod instance becomes a `$ref` and loses its
+// `.describe()` text (see the note above the generated-item schemas).
+const attachmentCell = () =>
+	z.object({
+		connector: z
+			.string()
+			.describe('a connector id for this host class, or "" if it does not attach'),
+		insert: z.string().describe('one of: "", な, の, である')
+	});
+
+// Every new field is required on the wire and may be empty: as an optional field the model
+// left `readingContrast` out. Code drops what is unusable (grammar-card.ts).
 const GrammarBody = z.object({
 	reading: z.string(),
 	rule: z.string(),
 	modelSentences,
 	form: z.string(),
-	use: z.string(),
+	uses: z.array(z.object({ gloss: z.string(), example: z.string() })),
 	watchOut: z.string(),
-	neighbours: z.array(z.string())
+	neighbours: z.array(
+		z.object({
+			pattern: z.string(),
+			reading: z.string(),
+			gloss: z.string(),
+			difference: z.string()
+		})
+	),
+	attachment: z.object({
+		fits: z
+			.boolean()
+			.describe('false if the pattern does not attach in the ways the table can say'),
+		verb: attachmentCell(),
+		iAdjective: attachmentCell(),
+		naAdjective: attachmentCell(),
+		noun: attachmentCell()
+	}),
+	register: z.object({
+		level: z.string().describe(`one of: ${REGISTER_LEVELS.join(', ')}`),
+		medium: z.string().describe(`one of: ${REGISTER_MEDIA.join(', ')}`)
+	}),
+	variants: z.array(z.object({ text: z.string(), note: z.string() })),
+	restrictions: z.array(z.string())
 });
 
 const ContrastBody = z.object({

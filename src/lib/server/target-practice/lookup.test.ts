@@ -17,9 +17,14 @@ vi.mock('./dictionary-lookup', () => ({ readCardDictionary }));
 
 import { UsageCapError } from './claude-call';
 import { lookupCandidates, lookupCard } from './lookup';
-import { wordKibishii, contrastKimeruKimaru } from '$lib/target-practice/fixtures';
+import {
+	contrastKimeruKimaru,
+	grammarKakadouka,
+	wordKibishii
+} from '$lib/target-practice/fixtures';
+import { grammarModelBody } from '$lib/target-practice/fixtures/grammar-wire';
 import { dictionarySensesFor, wordWireBody } from '$lib/target-practice/fixtures/word-dictionary';
-import type { Card, WordCard } from '$lib/target-practice/types';
+import type { Card, GrammarCard, WordCard } from '$lib/target-practice/types';
 
 const supabase = {} as SupabaseClient;
 
@@ -246,5 +251,29 @@ describe('lookupCard', () => {
 			new UsageCapError('cap_reached', 'lookup', new Date('2026-10-18T00:00:00Z'))
 		);
 		expect(await lookupCard(supabase, 7, confirmed)).toMatchObject({ status: 'limit' });
+	});
+});
+
+describe('lookupCard, Grammar', () => {
+	const card = grammarKakadouka.card as GrammarCard;
+	const confirmed = { type: 'grammar' as const, target: card.target };
+
+	it('returns the card with its use ids, with no dictionary read', async () => {
+		modelReturns({ result: { card: grammarModelBody(card) } });
+		expect(await lookupCard(supabase, 7, confirmed)).toEqual({ status: 'ok', card });
+		expect(readCardDictionary).not.toHaveBeenCalled();
+	});
+
+	it('keeps the card and logs a field it had to drop', async () => {
+		const wire = grammarModelBody(card);
+		wire.register = { level: 'rude', medium: 'spoken' };
+		modelReturns({ result: { card: wire } });
+		const result = await lookupCard(supabase, 7, confirmed);
+		expect(result).toMatchObject({ status: 'ok', card: { register: null } });
+		expect(logError).toHaveBeenCalledWith(
+			'target-practice/lookup/card',
+			expect.any(Error),
+			expect.objectContaining({ dropped: [expect.stringMatching(/^register/)] })
+		);
 	});
 });

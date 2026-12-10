@@ -69,7 +69,9 @@
 				<dt>Form</dt>
 				<dd>{card.form}</dd>
 				<dt>Use</dt>
-				<dd>{card.use}</dd>
+				{#each card.uses as use (use.id)}
+					<dd>{use.gloss}</dd>
+				{/each}
 				<dt>Watch out</dt>
 				<dd>{card.watchOut}</dd>
 			</dl>

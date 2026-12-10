@@ -1,5 +1,17 @@
 import { isKana, hasJapaneseScript } from './normalize';
-import { CONTRAST_KINDS, TARGET_TYPES } from './types';
+import {
+	MAX_GRAMMAR_NEIGHBOURS,
+	MAX_GRAMMAR_RESTRICTIONS,
+	MAX_GRAMMAR_USES,
+	MAX_GRAMMAR_VARIANTS
+} from './grammar-card';
+import {
+	CONTRAST_KINDS,
+	HOST_CLASSES,
+	REGISTER_LEVELS,
+	REGISTER_MEDIA,
+	TARGET_TYPES
+} from './types';
 import type { Card, ContrastKind, TargetType } from './types';
 
 /**
@@ -12,7 +24,7 @@ import type { Card, ContrastKind, TargetType } from './types';
  * - `invalid`: the model returned something malformed; log `problems`.
  */
 export type CardCheck =
-	| { status: 'ok'; card: Card }
+	| { status: 'ok'; card: Card; dropped?: string[] }
 	| { status: 'rejected'; reason: string; suggestedType?: TargetType }
 	| { status: 'invalid'; problems: string[] };
 
@@ -205,9 +217,76 @@ function checkSetPhrase(raw: Rec, problems: string[]) {
 
 function checkGrammar(raw: Rec, problems: string[]) {
 	if (!str(raw.form)) problems.push('form is missing');
-	if (!str(raw.use)) problems.push('use is missing');
 	if (!str(raw.watchOut)) problems.push('watchOut is missing');
-	strArray(raw.neighbours, 'neighbours', problems, { max: 4 });
+
+	const uses = raw.uses;
+	if (!Array.isArray(uses) || uses.length < 1 || uses.length > MAX_GRAMMAR_USES) {
+		problems.push(`uses must have 1-${MAX_GRAMMAR_USES} entries`);
+	} else {
+		const ids = new Set<unknown>();
+		for (const u of uses) {
+			if (!isRec(u) || !Number.isInteger(u.id) || (u.id as number) < 1) {
+				problems.push('each use needs a positive integer id');
+				continue;
+			}
+			if (ids.has(u.id)) problems.push(`duplicate use id ${String(u.id)}`);
+			ids.add(u.id);
+			if (!str(u.gloss) || !str(u.example) || !hasJapaneseScript(u.example)) {
+				problems.push(`use ${String(u.id)} needs a gloss and a Japanese example`);
+			}
+		}
+	}
+
+	// The optional fields only need the right shape; their contents were cleaned by
+	// grammarFieldsFrom, and a stored card from before them fails here and drops out.
+	const n = raw.neighbours;
+	if (
+		!Array.isArray(n) ||
+		n.length > MAX_GRAMMAR_NEIGHBOURS ||
+		!n.every(
+			(x) =>
+				isRec(x) &&
+				str(x.pattern) &&
+				str(x.reading) &&
+				isKana(x.reading, { allowPatternMarks: true }) &&
+				str(x.gloss) &&
+				str(x.difference)
+		)
+	) {
+		problems.push('neighbours must be up to 3 {pattern, reading, gloss, difference}');
+	}
+	if (raw.attachment !== null && !isRec(raw.attachment)) {
+		problems.push('attachment must be a table or null');
+	} else if (isRec(raw.attachment)) {
+		for (const h of HOST_CLASSES) {
+			const cell = raw.attachment[h];
+			if (
+				cell !== null &&
+				!(isRec(cell) && str(cell.connector) && typeof cell.insert === 'string')
+			) {
+				problems.push(`attachment.${h} must be null or {connector, insert}`);
+			}
+		}
+	}
+	const r = raw.register;
+	if (
+		r !== null &&
+		!(
+			isRec(r) &&
+			REGISTER_LEVELS.some((l) => l === r.level) &&
+			REGISTER_MEDIA.some((m) => m === r.medium)
+		)
+	) {
+		problems.push('register must be {level, medium} or null');
+	}
+	if (
+		!Array.isArray(raw.variants) ||
+		raw.variants.length > MAX_GRAMMAR_VARIANTS ||
+		!raw.variants.every((v) => isRec(v) && str(v.text) && str(v.note))
+	) {
+		problems.push('variants must be up to 3 {text, note}');
+	}
+	strArray(raw.restrictions, 'restrictions', problems, { max: MAX_GRAMMAR_RESTRICTIONS });
 }
 
 function checkContrast(raw: Rec, problems: string[]) {

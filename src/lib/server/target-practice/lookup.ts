@@ -143,7 +143,17 @@ export async function lookupCard(
 		return failLookup('card', e, { type: confirmed.type });
 	}
 
-	if (checked.status === 'ok') return { status: 'ok', card: checked.card };
+	if (checked.status === 'ok') {
+		// A dropped optional field is not an error, but the reasons are how the card prompt gets tuned.
+		if (checked.dropped?.length) {
+			await logError('target-practice/lookup/card', new Error('card fields dropped'), {
+				type: confirmed.type,
+				target: confirmed.target,
+				dropped: checked.dropped
+			});
+		}
+		return { status: 'ok', card: checked.card };
+	}
 	if (checked.status === 'rejected') {
 		return { status: 'rejected', reason: checked.reason, suggestedType: checked.suggestedType };
 	}

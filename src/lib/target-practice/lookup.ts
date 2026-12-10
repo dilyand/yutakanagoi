@@ -3,6 +3,7 @@ import { validateTargetInput } from './input-validation';
 import { MAX_MODEL_SENTENCES, validateCard } from './validate-card';
 import type { CardCheck } from './validate-card';
 import { cardGlossFor } from './dictionary';
+import { grammarFieldsFrom } from './grammar-card';
 import type { DictSense, ReadingContrast } from './dictionary';
 import type { Card, TargetType, WordSense } from './types';
 
@@ -257,6 +258,12 @@ export function checkCardResult(
 		);
 	}
 	let body = result.card;
+	let dropped: string[] = [];
+	if (confirmed.type === 'grammar') {
+		const built = grammarFieldsFrom(body, confirmed.target);
+		body = built.fields;
+		dropped = built.dropped;
+	}
 	if (confirmed.type === 'word') {
 		const built = wordSensesFrom(body.senses, listed);
 		if (!built.ok) return { status: 'invalid', problems: built.problems };
@@ -273,7 +280,8 @@ export function checkCardResult(
 	if (checked.status !== 'ok') return checked;
 
 	const problems = groundingProblems(checked.card, confirmed);
-	return problems.length > 0 ? { status: 'invalid', problems } : checked;
+	if (problems.length > 0) return { status: 'invalid', problems };
+	return dropped.length > 0 ? { ...checked, dropped } : checked;
 }
 
 function groundingProblems(card: Card, confirmed: ConfirmedTarget): string[] {

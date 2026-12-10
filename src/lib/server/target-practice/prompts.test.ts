@@ -135,3 +135,20 @@ describe('Word card forms', () => {
 		expect(system).toContain('then " — ", then a short English gloss');
 	});
 });
+
+describe('Grammar card fields', () => {
+	const { system } = cardPrompt({ type: 'grammar', target: '〜かどうか' });
+
+	it('asks for every field the drills need, and lists the connectors per host class', () => {
+		for (const field of ['"uses"', '"neighbours"', '"attachment"', '"register"', '"variants"']) {
+			expect(system).toContain(field);
+		}
+		expect(system).toContain('masu_stem');
+		expect(system).toContain('conditional_nara');
+	});
+
+	it('lets an empty list or "fits": false stand for "none", so nothing is invented to fill a field', () => {
+		expect(system).toContain('an empty list if');
+		expect(system).toContain('"fits" to false');
+	});
+});
