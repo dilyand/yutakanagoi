@@ -257,17 +257,73 @@ describe('lookupCard', () => {
 describe('lookupCard, Grammar', () => {
 	const card = grammarKakadouka.card as GrammarCard;
 	const confirmed = { type: 'grammar' as const, target: card.target };
+	const pass = (n: number) => ({ n, ok: true, why: '' });
+	const passing = {
+		coreSound: true,
+		coreProblem: '',
+		uses: [pass(1)],
+		neighbours: [pass(1), pass(2)],
+		attachmentOk: true,
+		attachmentWhy: '',
+		registerOk: true,
+		registerWhy: '',
+		variants: [pass(1)],
+		restrictions: []
+	};
 
-	it('returns the card with its use ids, with no dictionary read', async () => {
-		modelReturns({ result: { card: grammarModelBody(card) } });
+	/** The card call's answer, then the review call's (a function throws). */
+	function modelSays(cardWire: unknown, review: unknown) {
+		const parse = vi.fn();
+		let call = 0;
+		callClaudeMock.mockImplementation(
+			async (opts: { kind: string; call: (c: unknown) => unknown }) => {
+				const next = call++ === 0 ? cardWire : review;
+				if (typeof next === 'function') return (next as () => never)();
+				parse.mockResolvedValueOnce({
+					usage: { input_tokens: 1, output_tokens: 1 },
+					parsed_output: next
+				});
+				return opts.call({ messages: { parse } });
+			}
+		);
+		return parse;
+	}
+	const wire = () => ({ result: { card: grammarModelBody(card) } });
+
+	it('writes the card, then has the review model check it, with no dictionary read', async () => {
+		const parse = modelSays(wire(), passing);
 		expect(await lookupCard(supabase, 7, confirmed)).toEqual({ status: 'ok', card });
 		expect(readCardDictionary).not.toHaveBeenCalled();
+		expect(parse).toHaveBeenCalledTimes(2);
+		expect(parse.mock.calls[1][0].model).toBe('claude-opus-5-5');
+		expect(callClaudeMock.mock.calls.map((c) => c[0].kind)).toEqual(['lookup', 'ceiling']);
+		expect(logError).not.toHaveBeenCalled();
 	});
 
-	it('keeps the card and logs a field it had to drop', async () => {
-		const wire = grammarModelBody(card);
-		wire.register = { level: 'rude', medium: 'spoken' };
-		modelReturns({ result: { card: wire } });
+	it('drops what the review disputes, keeps the card and logs why', async () => {
+		modelSays(wire(), {
+			...passing,
+			attachmentOk: false,
+			attachmentWhy: 'な-adjectives take だ here',
+			neighbours: [pass(1), { n: 2, ok: false, why: 'stiff, not confusable' }]
+		});
+		const result = await lookupCard(supabase, 7, confirmed);
+		expect(result).toMatchObject({ status: 'ok', card: { attachment: null } });
+		const kept = result.status === 'ok' && (result.card as GrammarCard).neighbours;
+		expect(kept).toHaveLength(1);
+		expect(logError).toHaveBeenCalledWith(
+			'target-practice/lookup/card',
+			expect.any(Error),
+			expect.objectContaining({
+				dropped: expect.arrayContaining([expect.stringMatching(/^attachment/)])
+			})
+		);
+	});
+
+	it('keeps a field the writer left unusable out of the card and logs it', async () => {
+		const bad = wire();
+		bad.result.card.register = { level: 'rude', medium: 'spoken' };
+		modelSays(bad, { ...passing });
 		const result = await lookupCard(supabase, 7, confirmed);
 		expect(result).toMatchObject({ status: 'ok', card: { register: null } });
 		expect(logError).toHaveBeenCalledWith(
@@ -275,5 +331,37 @@ describe('lookupCard, Grammar', () => {
 			expect.any(Error),
 			expect.objectContaining({ dropped: [expect.stringMatching(/^register/)] })
 		);
+	});
+
+	it('fails the card, as any malformed one, when the review disputes its core', async () => {
+		modelSays(wire(), { ...passing, coreSound: false, coreProblem: 'The rule is wrong.' });
+		await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) => isHttpError(e, 502));
+		expect(logError).toHaveBeenCalledWith(
+			'target-practice/lookup/card',
+			expect.any(Error),
+			expect.objectContaining({ problem: 'The rule is wrong.' })
+		);
+	});
+
+	it('keeps the card without the drill-keying fields when the review cannot run', async () => {
+		modelSays(wire(), () => {
+			throw new Anthropic.AnthropicError('boom');
+		});
+		const result = await lookupCard(supabase, 7, confirmed);
+		expect(result).toMatchObject({
+			status: 'ok',
+			card: { uses: card.uses, attachment: null, neighbours: [], variants: [], register: null }
+		});
+		expect(logError).toHaveBeenCalled();
+	});
+
+	it('reports a usage cap on the review as the normal limit outcome', async () => {
+		modelSays(wire(), () => {
+			throw new UsageCapError('cap_reached', 'ceiling', new Date('2026-10-18T00:00:00Z'));
+		});
+		expect(await lookupCard(supabase, 7, confirmed)).toMatchObject({
+			status: 'limit',
+			reason: 'cap_reached'
+		});
 	});
 });

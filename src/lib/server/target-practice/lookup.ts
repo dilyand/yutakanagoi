@@ -2,8 +2,10 @@ import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { error } from '@sveltejs/kit';
+import { ZodError } from 'zod';
 import { GRADING_MODEL } from '$lib/server/claude-shared';
 import { logError } from '$lib/server/logger';
+import { applyGrammarReview, withoutUnreviewedFields } from '$lib/target-practice/grammar-review';
 import { checkCardResult, validateCandidates } from '$lib/target-practice/lookup';
 import type {
 	CandidatesResponse,
@@ -12,10 +14,11 @@ import type {
 } from '$lib/target-practice/lookup';
 import type { CardCheck } from '$lib/target-practice/validate-card';
 import type { CardDictionary } from '$lib/target-practice/dictionary';
-import type { TargetType } from '$lib/target-practice/types';
+import type { GrammarCard, TargetType } from '$lib/target-practice/types';
 import { UsageCapError, callClaude } from './claude-call';
 import { readCardDictionary } from './dictionary-lookup';
 import { limitOutcome } from './limit-outcome';
+import { reviewGrammarCard } from './grammar-review';
 import { cardPrompt, candidatePrompt } from './prompts';
 import { CandidatesResult, cardResultSchemaFor, toModelCardResult } from './schemas';
 
@@ -105,6 +108,40 @@ async function wordDictionary(
 	error(400, "That doesn't match the dictionary — look the word up again.");
 }
 
+/**
+ * A new Grammar card after the review: a disputed field is dropped and named in `dropped`;
+ * a disputed core, or no use left, fails the card like any malformed one. If the review
+ * cannot run, the card is kept without the fields later drills would be keyed on, and the
+ * failure is logged; a usage cap is the normal limit outcome.
+ */
+async function reviewedGrammarCard(
+	supabase: SupabaseClient,
+	userId: number,
+	card: GrammarCard,
+	dropped: string[]
+): Promise<{ status: 'ok'; card: GrammarCard } | Exclude<CardResponse, { status: 'ok' }>> {
+	try {
+		const outcome = applyGrammarReview(card, await reviewGrammarCard(supabase, userId, card));
+		if (outcome.ok) {
+			dropped.push(...outcome.dropped);
+			return { status: 'ok', card: outcome.card };
+		}
+		await logError('target-practice/lookup/card', new Error('card failed review'), {
+			type: 'grammar',
+			target: card.target,
+			problem: outcome.problem
+		});
+		error(502, "Couldn't build the card for that — please try again.");
+	} catch (e) {
+		if (e instanceof UsageCapError) return limitOutcome(e);
+		if (e instanceof Anthropic.AnthropicError || e instanceof ZodError) {
+			await logError('target-practice/lookup/card', e, { type: 'grammar', step: 'review' });
+			return { status: 'ok', card: withoutUnreviewedFields(card) };
+		}
+		throw e;
+	}
+}
+
 export async function lookupCard(
 	supabase: SupabaseClient,
 	userId: number,
@@ -144,15 +181,23 @@ export async function lookupCard(
 	}
 
 	if (checked.status === 'ok') {
+		let card = checked.card;
+		const dropped = checked.dropped ?? [];
+		if (card.type === 'grammar') {
+			// No dictionary grounds a Grammar card, so a stronger model reviews it before it is shown.
+			const reviewed = await reviewedGrammarCard(supabase, userId, card, dropped);
+			if (reviewed.status !== 'ok') return reviewed;
+			card = reviewed.card;
+		}
 		// A dropped optional field is not an error, but the reasons are how the card prompt gets tuned.
-		if (checked.dropped?.length) {
+		if (dropped.length > 0) {
 			await logError('target-practice/lookup/card', new Error('card fields dropped'), {
 				type: confirmed.type,
 				target: confirmed.target,
-				dropped: checked.dropped
+				dropped
 			});
 		}
-		return { status: 'ok', card: checked.card };
+		return { status: 'ok', card };
 	}
 	if (checked.status === 'rejected') {
 		return { status: 'rejected', reason: checked.reason, suggestedType: checked.suggestedType };

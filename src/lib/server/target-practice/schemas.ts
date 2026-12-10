@@ -613,3 +613,29 @@ export const ReviewResult = z.object({
 export const SplitReviewResult = z.object({
 	results: z.array(ReviewResult.shape.results.element.extend({ correction: correction() }))
 });
+
+// --- Grammar card review ---------------------------------------------------
+
+// One verdict per list entry, numbered as the reviewer was shown them. Everything is
+// required (an empty list for an empty part), as for the card itself.
+const verdicts = () =>
+	z.array(
+		z.object({
+			n: z.number().describe('the entry number as shown, starting at 1'),
+			ok: z.boolean(),
+			why: z.string().describe('one short English sentence when ok is false, else ""')
+		})
+	);
+
+export const GrammarReviewResult = z.object({
+	coreSound: z.boolean(),
+	coreProblem: z.string().describe('what is wrong when coreSound is false, else ""'),
+	uses: verdicts(),
+	neighbours: verdicts(),
+	attachmentOk: z.boolean().describe('true as well when no attachment examples were given'),
+	attachmentWhy: z.string(),
+	registerOk: z.boolean().describe('true as well when no register was given'),
+	registerWhy: z.string(),
+	variants: verdicts(),
+	restrictions: verdicts()
+});
