@@ -906,6 +906,13 @@ textarea {
 	margin: 0;
 }
 
+.tp-facts-title {
+	margin: var(--space-3) 0 var(--space-1);
+	font-weight: 600;
+	color: var(--color-text-secondary);
+	font-size: var(--font-size-small);
+}
+
 .tp-senses {
 	margin: 0;
 	padding-left: 1.2em;

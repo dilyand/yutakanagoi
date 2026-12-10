@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cardPages } from './card-pages';
 import { grammarKakadouka, kanjiKai, wordKibishii } from './fixtures';
-import type { WordCard } from './types';
+import type { GrammarCard, WordCard } from './types';
 
 describe('cardPages', () => {
 	it('splits a Word card into its senses, forms and sentences', () => {
@@ -31,8 +31,35 @@ describe('cardPages', () => {
 		]);
 	});
 
-	it('gives a Grammar card its facts, then its sentences', () => {
-		expect(cardPages(grammarKakadouka.card)).toEqual(['main', 'sentences']);
+	it('gives a Grammar card a page per part it has, the single use staying on the main page', () => {
+		expect(cardPages(grammarKakadouka.card)).toEqual([
+			'main',
+			'attaches',
+			'neighbours',
+			'variants',
+			'sentences'
+		]);
+	});
+
+	it('gives a Grammar card with several uses a page for them, and leaves out the parts it lacks', () => {
+		const card = grammarKakadouka.card as GrammarCard;
+		const second = { id: 2, gloss: 'Another use.', example: '食べてしまった。' };
+		const full = { ...card, uses: [...card.uses, second] };
+		expect(cardPages(full).slice(0, 2)).toEqual(['main', 'uses']);
+		const bare: GrammarCard = {
+			...card,
+			attachment: null,
+			register: null,
+			neighbours: [],
+			variants: [],
+			restrictions: []
+		};
+		expect(cardPages(bare)).toEqual(['main', 'sentences']);
+		expect(cardPages({ ...bare, restrictions: ['Not after a past form.'] })).toEqual([
+			'main',
+			'attaches',
+			'sentences'
+		]);
 	});
 
 	it('gives the other types the rule, then the sentences', () => {

@@ -1,5 +1,5 @@
 import { NO_ROMAJI_NOTE, UNTRUSTED_INPUT_NOTE, tagUntrusted } from '$lib/server/claude-shared';
-import { describeAttachment } from '$lib/target-practice/grammar-review';
+import { describeAttachment } from '$lib/target-practice/grammar-attachment';
 import type { GrammarCard } from '$lib/target-practice/types';
 
 /**
