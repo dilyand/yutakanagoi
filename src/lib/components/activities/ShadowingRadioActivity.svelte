@@ -313,16 +313,36 @@
 		void prefetchNextClip(run);
 	};
 
+	/**
+	 * Counts one listen for the clip. Best-effort: a failure only means the
+	 * count is one short, and must never interrupt playback, so the promise
+	 * never rejects. Mid-pass it is not awaited; at the end of a pass it is,
+	 * so the next pass's playlist sees the last clip's count (otherwise that
+	 * clip would sort first again and replay straight away).
+	 */
+	function recordListen(chunkId: string): Promise<void> {
+		return apiPost('/api/shadowing/radio/listen', { chunkId }).then(
+			() => {},
+			() => {}
+		);
+	}
+
 	/** Called once a play has finished (after the gap): the next play of this clip, the next clip, or a new pass. */
 	const advance: Action = async (run) => {
 		gapPending = false;
 		const step = nextPosition(pos, playlist.length, repeats);
+		// The play that just finished was this clip's last one (the step is
+		// either a new clip or a new pass): that's one listen.
+		const listened = currentClip && (step.cycleEnded || step.pos.index !== pos.index);
+		const listenRecorded = listened ? recordListen(currentClip!.chunkId) : undefined;
 		if (step.cycleEnded) {
 			// Nothing is "current" while the next pass's playlist is fetched.
 			// This also disables Flag for that window, so a flag can't start a
 			// second loader alongside this one.
 			currentClip = undefined;
 			setHold(true);
+			await listenRecorded;
+			if (run !== runId) return;
 			if (!(await beginCycle(run))) return;
 			await playCurrentClip(run);
 			return;

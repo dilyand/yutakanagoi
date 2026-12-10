@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { fetchChunkDetailsWithSignedUrls } from './shadowing-repository';
+import {
+	fetchChunkDetailsWithSignedUrls,
+	fetchRadioListenCounts,
+	recordRadioListen
+} from './shadowing-repository';
 
 interface RecordedCall {
 	method: string;
@@ -91,5 +95,63 @@ describe('fetchChunkDetailsWithSignedUrls', () => {
 		const details = await fetchChunkDetailsWithSignedUrls(client, 1, ['a', 'b', 'missing']);
 
 		expect(details.map((d) => d.chunkId)).toEqual(['b']);
+	});
+});
+
+describe('fetchRadioListenCounts', () => {
+	it('returns a chunk_id -> count map, scoped to the user and batched at 100 ids', async () => {
+		const { client, calls } = fakeSupabase([
+			{ chunk_id: 'a', listen_count: 3 },
+			{ chunk_id: 'b', listen_count: 1 }
+		]);
+		const ids = Array.from({ length: 250 }, (_, i) => `id${i}`);
+
+		const counts = await fetchRadioListenCounts(client, 7, ids);
+
+		expect(counts.get('a')).toBe(3);
+		expect(counts.get('b')).toBe(1);
+		expect(counts.get('never')).toBeUndefined();
+		expect(calls.filter((c) => c.method === 'from')).toEqual(
+			Array(3).fill({ method: 'from', args: ['shadowing_radio_listens'] })
+		);
+		expect(calls.filter((c) => c.method === 'eq')).toEqual(
+			Array(3).fill({ method: 'eq', args: ['user_id', 7] })
+		);
+		const batches = calls
+			.filter((c) => c.method === 'in')
+			.map((c) => (c.args[1] as string[]).length);
+		expect(batches).toEqual([100, 100, 50]);
+	});
+
+	it('makes no query for an empty library', async () => {
+		const { client, calls } = fakeSupabase([]);
+		expect((await fetchRadioListenCounts(client, 1, [])).size).toBe(0);
+		expect(calls).toEqual([]);
+	});
+});
+
+describe('recordRadioListen', () => {
+	function fakeRpc(error: unknown = null) {
+		const rpcCalls: { fn: string; args: unknown }[] = [];
+		const client = {
+			rpc: (fn: string, args: unknown) => {
+				rpcCalls.push({ fn, args });
+				return Promise.resolve({ data: null, error });
+			}
+		} as unknown as SupabaseClient;
+		return { client, rpcCalls };
+	}
+
+	it('calls the atomic increment function with the user and chunk', async () => {
+		const { client, rpcCalls } = fakeRpc();
+		await recordRadioListen(client, 5, 'rec:1:02');
+		expect(rpcCalls).toEqual([
+			{ fn: 'increment_shadowing_radio_listen', args: { p_user_id: 5, p_chunk_id: 'rec:1:02' } }
+		]);
+	});
+
+	it('throws when the database reports an error', async () => {
+		const { client } = fakeRpc({ message: 'boom' });
+		await expect(recordRadioListen(client, 5, 'x')).rejects.toBeTruthy();
 	});
 });

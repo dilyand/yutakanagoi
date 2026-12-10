@@ -1,11 +1,7 @@
 import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { createServiceClient } from '$lib/server/supabase';
-import {
-	fetchChunkLibrary,
-	fetchShadowingChunkStates,
-	getLatestSessionIndex
-} from '$lib/server/shadowing-repository';
+import { fetchChunkLibrary, fetchRadioListenCounts } from '$lib/server/shadowing-repository';
 import { verifyUserExists, UserNotFoundError } from '$lib/server/conjugation-auth';
 import { checkRateLimit } from '$lib/server/rate-limit';
 import { requireUserId } from '$lib/server/require-session';
@@ -19,14 +15,11 @@ const LIMIT = 20;
 const WINDOW_MS = 5 * 60 * 1000;
 
 /**
- * Read-only: returns every chunk id in this user's library in "most due
- * first" order (see orderRadioPlaylist). Deliberately never writes — radio
- * mode records no progress, so this must not insert a shadowing_sessions
- * row or touch shadowing_state (session/start's `latest + 1` index is
- * computed only to decide what counts as due, and is discarded).
- *
- * Ids only, no audio URLs: a full pass can outlast a signed URL's TTL, so
- * the client fetches URLs just-in-time via /api/shadowing/radio/clips.
+ * Read-only: returns every chunk id in this user's library, least-listened
+ * first (see orderRadioPlaylist), from radio's own listen counts — nothing
+ * from the drill's progress is read. Ids only, no audio URLs: a full pass
+ * can outlast a signed URL's TTL, so the client fetches URLs just-in-time
+ * via /api/shadowing/radio/clips.
  */
 export const POST: RequestHandler = async ({ getClientAddress, locals }) => {
 	const userId = requireUserId(locals);
@@ -42,22 +35,19 @@ export const POST: RequestHandler = async ({ getClientAddress, locals }) => {
 		throw e;
 	}
 
-	const [library, latestSessionIndex] = await Promise.all([
-		fetchChunkLibrary(supabase, userId),
-		getLatestSessionIndex(supabase, userId)
-	]);
+	const library = await fetchChunkLibrary(supabase, userId);
 
 	if (library.length === 0) {
 		return json({ chunkIds: [] });
 	}
 
-	// Restricted to current library membership, same as session/start — see
-	// fetchShadowingChunkStates's doc comment.
-	const chunkStates = await fetchShadowingChunkStates(
+	// Restricted to current library membership: counts for retired chunk ids
+	// (re-ingested or flagged) are never read.
+	const listenCounts = await fetchRadioListenCounts(
 		supabase,
 		userId,
 		library.map((entry) => entry.chunkId)
 	);
 
-	return json({ chunkIds: orderRadioPlaylist(library, chunkStates, latestSessionIndex + 1) });
+	return json({ chunkIds: orderRadioPlaylist(library, listenCounts) });
 };

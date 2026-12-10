@@ -41,8 +41,9 @@ one user's data and another's.
 ### Data model
 
 Three activities share the `users` table but otherwise keep separate
-schemas (a fourth, shadowing radio, has none — it reads the shadowing
-drill's library, see "Shadowing radio" below; a fifth, target practice,
+schemas (a fourth, shadowing radio, has one small table of its own — it reads the
+shadowing drill's library but keeps its own listen counts, see "Shadowing
+radio" below; a fifth, target practice,
 has no progress state — see its bullet below) — see `supabase/README.md`
 for full table definitions and constraints (don't duplicate that detail
 here):
@@ -149,21 +150,31 @@ any DB table.
 
 `ShadowingRadioActivity.svelte` (registry id `shadowing-radio`) is a
 hands-free listening mode over the **shadowing drill's** per-user library,
-built as its own activity rather than a mode of the drill. It is strictly
-read-only — no `shadowing_sessions` row, no `shadowing_state` change, no
-attempts — so progress only ever moves in the drill. It plays *every* clip
+built as its own activity rather than a mode of the drill. Its order and
+progress are independent of the drill: it never touches `shadowing_sessions`,
+`shadowing_state` or attempts (drill progress only ever moves in the drill),
+and its only write is a listen count in `shadowing_radio_listens`. It plays *every* clip
 (not a 10-clip session): each repeated N times (stepper, 1–10, default 3)
 with a ~1s gap, then the next clip, then a fresh playlist fetch and
 another pass, until Stop.
 
-- **Order**: `orderRadioPlaylist` (`src/lib/shadowing/radio-playlist.ts`)
-  calls `selectDrillWords` unchanged with `limit = library.length` and no
-  new-slot reservation, so it's the drill's priority order (due → never
-  heard → not-yet-due) over the whole library. `sessionIndex` is
-  `getLatestSessionIndex + 1`, computed and never persisted.
-- **Endpoints** (both read-only, own rate-limit buckets):
-  `POST /api/shadowing/radio/playlist` returns ids only;
-  `POST /api/shadowing/radio/clips` returns fresh signed URLs for ≤5 ids.
+- **Order**: `orderRadioPlaylist` (`src/lib/shadowing/radio-playlist.ts`,
+  pure) sorts the whole library by listen count, least listened first, a
+  clip with no row counting as 0; ties are shuffled (so a fresh library
+  doesn't always open with the same clip). The playlist is refetched at
+  Start and at the end of every pass, so the order reflects what has been
+  listened to since.
+- **Listen counts**: a clip counts once — `POST /api/shadowing/radio/listen`,
+  fired best-effort (never awaited, failures ignored) from `advance()` when
+  the clip's last repeat has finished. Skipping or stopping mid-clip doesn't
+  count it. The write is the `increment_shadowing_radio_listen` RPC, which
+  only counts a chunk owned by the session user. Counts were seeded once
+  from drill attempts per clip; a re-ingested clip gets a new id and starts
+  at 0 (same accepted reset as drill progress).
+- **Endpoints** (own rate-limit buckets each):
+  `POST /api/shadowing/radio/playlist` returns ids only (read-only);
+  `POST /api/shadowing/radio/clips` returns fresh signed URLs for ≤5 ids
+  (read-only); `POST /api/shadowing/radio/listen` records one listen.
   URLs are fetched just-in-time (current clip awaited, next prefetched)
   because a long pass could outlast a signed URL's 2h TTL.
   `fetchChunkDetailsWithSignedUrls` applies the verified/unflagged gate
@@ -193,7 +204,7 @@ another pass, until Stop.
   a real phone. Validate any change there on a real device.
 - **Running/testing locally**: needs a user with verified, unflagged
   shadowing chunks in the local Supabase library (`ingest/` populates it).
-  Unit tests: `radio-playlist.test.ts`, `radio-sequencer.test.ts`, the two
+  Unit tests: `radio-playlist.test.ts`, `radio-sequencer.test.ts`, the three
   `radio/*/server.test.ts` files and `shadowing-repository.test.ts`; the
   component itself has no unit tests, so check it in a browser.
 
@@ -292,8 +303,8 @@ output. There's no chunk-cutting or boundary-detection step — see
 
 - `src/lib/drill-algorithm.ts` — pure, list/cell-agnostic due-word
   selection and box-transition logic (see the spec below). Unit-tested in
-  `drill-algorithm.test.ts`. Shared by all three activities (and reused by
-  shadowing radio's playlist ordering, with `minNewSlots = 0`); if you're
+  `drill-algorithm.test.ts`. Shared by all three activities (shadowing radio
+  no longer uses it — it orders by its own listen counts); if you're
   changing drill behavior, this is the file to edit. `selectDrillWords`'s
   `minNewSlots` param (default 0, so a caller that omits it is unaffected)
   reserves up to that many session slots for never-before-seen items
@@ -344,8 +355,8 @@ output. There's no chunk-cutting or boundary-detection step — see
 - `src/lib/server/drill-repository.ts` / `conjugation-repository.ts` /
   `shadowing-repository.ts` — per-activity Supabase data access.
 - `src/lib/shadowing/radio-playlist.ts` / `radio-sequencer.ts` — shadowing
-  radio's pure ordering and repeat/advance logic (see "Shadowing radio"
-  above); `radio-playlist.ts` reuses `selectDrillWords` unmodified.
+  radio's pure ordering (least-listened first) and repeat/advance logic
+  (see "Shadowing radio" above); independent of `drill-algorithm.ts`.
 - `src/lib/shadowing/rating.ts` — `ratingForHintLevel`/
   `applyShadowingOutcome`, shadowing drill's own box-transition rule
   (direct precedent: `conjugation-engine.ts`'s `applyConjugationOutcome`

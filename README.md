@@ -8,7 +8,7 @@ drills (a shared word-class/form registry, not per-user lists), target
 practice (name one word and drill it in a short generated session of
 varied exercises), shadowing drills (listen to real recordings ingested
 out-of-band, per user), and shadowing radio (hands-free, looping listening
-over that same library). See
+over that same library, least-listened clips first). See
 [CLAUDE.md](./CLAUDE.md) for the algorithms each activity implements and
 current-state notes for anyone (human or agent) working in this repo,
 [supabase/README.md](./supabase/README.md) for the data layer, and

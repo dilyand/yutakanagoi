@@ -180,6 +180,15 @@ null`, so a row still awaiting publish, or one flagged bad in-app, can't
   `(user_id, chunk_id)`, same box/interval/streak shape as `word_state` and
   `conjugation_state` above. **No FK on `chunk_id`** — see "Shadowing
   tables: the one deliberate exception" below.
+- `shadowing_radio_listens` — for shadowing radio (3.3.1), independent of
+  the drill's progress. One row per `(user_id, chunk_id)` holding
+  `listen_count`; a clip with no row has been listened to 0 times. **No FK
+  on `chunk_id`**, same as `shadowing_state` (a re-publish mints a new id,
+  so the old row is orphaned and its count resets). Seeded once, at
+  creation, from the number of `shadowing_session_attempts` per clip.
+  RLS on, no policies (service-role only). `wipe_shadowing_data()` does not
+  clear it — orphaned rows are never read, since the playlist only looks up
+  counts for current library ids.
 - `shadowing_sessions` / `shadowing_session_attempts` — same shape as the
   conjugation pair. Attempts additionally carry `hint_level` (0-3) and
   `rating` (`'easy'|'good'|'hard'|'very_hard'`) — the rating is derived from
@@ -287,6 +296,12 @@ excluded.last_session > shadowing_state.last_session` so a session that
   clause. See `src/routes/api/shadowing/session/start/+server.ts`'s
   `SessionAlreadyStartingError` comment for the concurrent-session
   scenario this guards against.
+- **`increment_shadowing_radio_listen`** (`20261210000001_shadowing_radio_listens.sql`)
+  — needs an atomic `+1` (`insert ... on conflict do update set
+listen_count = listen_count + 1`), which a plain `supabase-js` `.upsert()`
+  can't express. It also only counts a chunk that belongs to the given
+  user, since the id comes from the client. `SECURITY DEFINER`, with
+  `EXECUTE` revoked from `public`/`anon`/`authenticated`, service-role only.
 - **`reserve_target_practice_usage`** / **`record_target_practice_tokens`**
   (`20261017000003_target_practice_usage.sql`) — target practice's cost
   guardrails (`src/lib/server/target-practice/usage.ts`, called through

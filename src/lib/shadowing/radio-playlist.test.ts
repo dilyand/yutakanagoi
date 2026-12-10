@@ -1,90 +1,70 @@
 import { describe, expect, it } from 'vitest';
 import { orderRadioPlaylist } from './radio-playlist';
-import type { WordState } from '$lib/drill-algorithm';
 
 function library(n: number) {
-	return Array.from({ length: n }, (_, i) => ({ chunkId: `c${i}`, frequencyRank: i }));
+	return Array.from({ length: n }, (_, i) => ({ chunkId: `c${i}` }));
 }
 
-function state(word: string, box: number, lastSession: number, box4Streak = 0): WordState {
-	return { word, box, lastSession, box4Streak };
+/** Deterministic rng: a repeating sequence in [0, 1). */
+function seeded(seed = 1) {
+	let s = seed;
+	return () => {
+		s = (s * 16807) % 2147483647;
+		return (s - 1) / 2147483646;
+	};
 }
 
 describe('orderRadioPlaylist', () => {
 	it('returns [] for an empty library', () => {
-		expect(orderRadioPlaylist([], [], 5)).toEqual([]);
+		expect(orderRadioPlaylist([], new Map())).toEqual([]);
 	});
 
-	it('returns every chunk exactly once (a permutation of the library)', () => {
-		const lib = library(40);
-		const states = [
-			state('c3', 0, 1),
-			state('c7', 2, 1),
-			state('c9', 4, 1),
-			state('c12', 4, 30, 3),
-			state('c20', 1, 31)
-		];
-		const result = orderRadioPlaylist(lib, states, 32);
+	it('returns every chunk exactly once, uncapped', () => {
+		const result = orderRadioPlaylist(library(40), new Map([['c3', 2]]), seeded());
 		expect(result).toHaveLength(40);
-		expect(new Set(result).size).toBe(40);
-		expect(new Set(result)).toEqual(new Set(lib.map((l) => l.chunkId)));
+		expect(new Set(result)).toEqual(new Set(library(40).map((l) => l.chunkId)));
 	});
 
-	it('is not capped at 10 like a drill session', () => {
-		expect(orderRadioPlaylist(library(25), [], 1)).toHaveLength(25);
+	it('orders least-listened first, most-listened last', () => {
+		const counts = new Map([
+			['c0', 5],
+			['c1', 1],
+			['c2', 3],
+			['c3', 2]
+		]);
+		expect(orderRadioPlaylist(library(4), counts, seeded())).toEqual(['c1', 'c3', 'c2', 'c0']);
 	});
 
-	it('orders never-heard chunks by introduction order when there is no progress', () => {
-		expect(orderRadioPlaylist(library(4), [], 1)).toEqual(['c0', 'c1', 'c2', 'c3']);
+	it('treats a chunk with no count as never listened to (0), ahead of listened ones', () => {
+		const counts = new Map([
+			['c0', 1],
+			['c2', 4]
+		]);
+		const result = orderRadioPlaylist(library(4), counts, seeded());
+		expect(new Set(result.slice(0, 2))).toEqual(new Set(['c1', 'c3']));
+		expect(result.slice(2)).toEqual(['c0', 'c2']);
 	});
 
-	it('puts due chunks before new chunks, and new chunks before not-yet-due ones', () => {
-		const lib = library(5);
-		// session 10: c2 (box 0, last 5) is due; c1 (box 4, last 9) is not yet due; c0/c3/c4 are new.
-		const states = [state('c2', 0, 5), state('c1', 4, 9)];
-		expect(orderRadioPlaylist(lib, states, 10)).toEqual(['c2', 'c0', 'c3', 'c4', 'c1']);
+	it('keeps counts as the primary key whatever the shuffle does', () => {
+		const counts = new Map(library(30).map((l, i) => [l.chunkId, i % 3]));
+		for (let seed = 1; seed <= 20; seed++) {
+			const result = orderRadioPlaylist(library(30), counts, seeded(seed));
+			const sequence = result.map((id) => counts.get(id)!);
+			expect(sequence).toEqual([...sequence].sort((a, b) => a - b));
+		}
 	});
 
-	it('orders not-yet-due chunks closest-to-due first', () => {
-		const lib = library(3);
-		// session 10, all box 3 (interval 8): c0 last 9 (due in 7), c1 last 4 (due in 2), c2 last 8 (due in 6).
-		const states = [state('c0', 3, 9), state('c1', 3, 4), state('c2', 3, 8)];
-		expect(orderRadioPlaylist(lib, states, 10)).toEqual(['c1', 'c2', 'c0']);
+	it('shuffles ties: different random sources give different orders', () => {
+		const a = orderRadioPlaylist(library(20), new Map(), seeded(1));
+		const b = orderRadioPlaylist(library(20), new Map(), seeded(2));
+		expect(a).not.toEqual(b);
+		expect(a).not.toEqual(library(20).map((l) => l.chunkId));
 	});
 
-	it('draws due chunks round-robin across boxes, weakest box first', () => {
-		const lib = library(4);
-		// Deliberately listed newest-first within each box, so the expected
-		// order below only holds if "most overdue (oldest lastSession) first"
-		// is actually applied, not just input order.
-		const states = [state('c3', 1, 2), state('c2', 0, 2), state('c0', 1, 1), state('c1', 0, 1)];
-		// all due at session 20: box 0 (c1, c2), box 1 (c0, c3); cycle 1 takes c1 then c0, cycle 2 c2 then c3.
-		expect(orderRadioPlaylist(lib, states, 20)).toEqual(['c1', 'c0', 'c2', 'c3']);
-	});
-
-	it("applies box 4's growing interval: a streak pushes a chunk from due to not-yet-due", () => {
-		const lib = library(3);
-		// session 20, both box 4 last seen at 1 (19 sessions ago): streak 3 -> interval 19 -> due;
-		// streak 4 -> interval 20 -> not yet due. c2 is never heard.
-		const states = [state('c1', 4, 1, 4), state('c0', 4, 1, 3)];
-		expect(orderRadioPlaylist(lib, states, 20)).toEqual(['c0', 'c2', 'c1']);
-	});
-
-	it('ignores state rows for chunks outside the library', () => {
-		const lib = library(2);
-		const states = [state('gone', 0, 1), state('c0', 0, 1)];
-		const result = orderRadioPlaylist(lib, states, 10);
-		expect(result).toEqual(['c0', 'c1']);
-		expect(result).not.toContain('gone');
-	});
-
-	it('does not mutate its inputs', () => {
-		const lib = library(3);
-		const states = [state('c1', 0, 1)];
-		const libCopy = structuredClone(lib);
-		const statesCopy = structuredClone(states);
-		orderRadioPlaylist(lib, states, 10);
-		expect(lib).toEqual(libCopy);
-		expect(states).toEqual(statesCopy);
+	it('does not mutate the library', () => {
+		const lib = library(10);
+		const copy = structuredClone(lib);
+		orderRadioPlaylist(lib, new Map(), seeded());
+		expect(lib).toEqual(copy);
 	});
 });
