@@ -701,6 +701,15 @@ textarea {
 	color: var(--color-text-secondary);
 }
 
+.dictionary-credit {
+	display: block;
+	margin-top: var(--space-1);
+}
+
+.dictionary-credit a {
+	color: inherit;
+}
+
 .version {
 	color: var(--color-text-secondary);
 	font-size: 0.85em;

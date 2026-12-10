@@ -5,6 +5,15 @@ CLAUDE.md's "Keeping this doc useful" section. Short version: this file
 records what shipped and why, briefly — current behavior lives in
 `CLAUDE.md`, deep session-specific detail lives in memory.
 
+## 3.3.2 — JMdict acknowledgement on every screen
+
+The footer now carries the acknowledgement the EDRDG licence asks for wherever
+dictionary material is shown: dictionary data comes from JMdict, the property
+of the Electronic Dictionary Research and Development Group, used under their
+licence, with links to the JMdict project page, EDRDG and the licence. Before,
+only the README and the word picker credited it, and word cards and drills show
+dictionary senses too.
+
 ## 3.3.1 — Radio plays the least-listened clips first
 
 Shadowing radio no longer takes its order from the drill's progress. It keeps

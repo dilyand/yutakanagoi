@@ -56,5 +56,5 @@ used under their [licence](https://www.edrdg.org/edrdg/licence.html)
 (Creative Commons Attribution-ShareAlike 4.0). It is loaded into the
 `dictionary_entries` table by `npm run dictionary:import` from the
 [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) conversion;
-see [supabase/README.md](./supabase/README.md). The word picker shows the same
-credit on screen.
+see [supabase/README.md](./supabase/README.md). The word picker and the footer
+on every screen show the same credit.

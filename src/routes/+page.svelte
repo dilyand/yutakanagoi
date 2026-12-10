@@ -95,5 +95,19 @@
 
 	<footer class="app-footer">
 		Yutakanagoi <span class="version">v{__APP_VERSION__}</span> · © {copyrightYears} Dilyan Damyanov
+		<span class="dictionary-credit">
+			Dictionary data from
+			<a
+				href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project"
+				target="_blank"
+				rel="noopener noreferrer">JMdict</a
+			>, the property of the
+			<a href="https://www.edrdg.org/" target="_blank" rel="noopener noreferrer"
+				>Electronic Dictionary Research and Development Group</a
+			>, used under their
+			<a href="https://www.edrdg.org/edrdg/licence.html" target="_blank" rel="noopener noreferrer"
+				>licence</a
+			>.
+		</span>
 	</footer>
 </main>
