@@ -33,3 +33,13 @@ describe('grammarReviewPrompt', () => {
 		expect(bare.user).toContain('Restrictions:\n(none)');
 	});
 });
+
+describe('grammarReviewPrompt: model sentences', () => {
+	const { system } = grammarReviewPrompt(grammarKakadouka.card as GrammarCard);
+
+	it('asks for one verdict per model sentence, not for the core to cover them', () => {
+		expect(system).toContain('"modelSentences": one verdict per sentence');
+		expect(system).toContain('merely not the most natural');
+		expect(system).not.toContain('and the model sentences are correct');
+	});
+});

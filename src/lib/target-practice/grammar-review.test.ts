@@ -10,6 +10,7 @@ const allPass: GrammarReview = {
 	coreSound: true,
 	coreProblem: '',
 	watchOutSound: true,
+	modelSentences: [pass(1), pass(2), pass(3)],
 	uses: [pass(1)],
 	neighbours: [pass(1), pass(2)],
 	attachmentOk: true,
@@ -40,6 +41,31 @@ describe('applyGrammarReview', () => {
 		expect(outcome.card.variants).toEqual([]);
 		expect(outcome.card.uses).toEqual(card.uses);
 		expect(outcome.dropped).toHaveLength(3);
+	});
+
+	it('drops a disputed model sentence and keeps the card while two remain', () => {
+		const outcome = applyGrammarReview(card, {
+			...allPass,
+			modelSentences: [pass(1), { n: 2, ok: false, why: 'awkward particle' }, pass(3)]
+		});
+		expect(outcome.ok && outcome.card.modelSentences).toEqual([
+			card.modelSentences[0],
+			card.modelSentences[2]
+		]);
+		expect(outcome.ok && outcome.dropped).toEqual([
+			`model sentence ${card.modelSentences[1]}: awkward particle`
+		]);
+	});
+
+	it('fails the card, with the reasons, when fewer than two model sentences pass', () => {
+		const outcome = applyGrammarReview(card, {
+			...allPass,
+			modelSentences: [pass(1), { n: 2, ok: false, why: 'awkward particle' }]
+		});
+		expect(outcome).toMatchObject({ ok: false });
+		expect(!outcome.ok && outcome.problem).toMatch(
+			/too few model sentences.*awkward particle.*not reviewed/
+		);
 	});
 
 	it('drops a disputed watch-out and keeps the card', () => {

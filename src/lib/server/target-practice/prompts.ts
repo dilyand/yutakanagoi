@@ -154,7 +154,12 @@ const CARD_FIELDS: Record<TargetType, string> = {
 		'lines of dialogue or text where it is used.',
 	grammar:
 		'GRAMMAR card. "reading": the pattern in kana (〜 optional). "form": how it attaches, in plain ' +
-		'English for the learner, including nouns and な-adjectives where they differ. "uses": the ' +
+		'English for the learner. Give each kind of host word the pattern follows (verb, い-adjective, ' +
+		'な-adjective, noun) its own short clause, saying which form of the host comes before the pattern ' +
+		'and the exact word that links them: nothing, な, の or だ (静かなほど, 学生のため, 本当かどうか). ' +
+		'Never write "bare" or "plain form" for a kind of host word unless that is exactly right, ' +
+		'and leave out any kind you are not sure the pattern follows; the clauses must not contradict ' +
+		'each other. "uses": the ' +
 		'distinct uses the learner must tell apart — usually ONE; two or three only when the pattern ' +
 		'really has separate uses (てしまう: finishing something / regret); never split one use into ' +
 		'shades: the same use with a negative verb, another tense or another register is NOT a second use. Each has an English "gloss" and a Japanese "example" sentence that can only be read ' +

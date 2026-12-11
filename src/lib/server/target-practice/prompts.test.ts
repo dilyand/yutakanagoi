@@ -184,3 +184,13 @@ describe('Grammar card rewrite after a disputed review', () => {
 		expect(user).not.toContain('<untrusted>The form');
 	});
 });
+
+describe('Grammar form line', () => {
+	const { system } = cardPrompt({ type: 'grammar', target: '〜ほど' });
+
+	it('asks for the linking word per kind of host word, and rules out "bare"', () => {
+		expect(system).toContain('its own short clause');
+		expect(system).toContain('nothing, な, の or だ');
+		expect(system).toContain('Never write "bare"');
+	});
+});

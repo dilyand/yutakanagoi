@@ -4,7 +4,8 @@ import {
 	MAX_GRAMMAR_SENTENCES,
 	MAX_GRAMMAR_RESTRICTIONS,
 	MAX_GRAMMAR_USES,
-	MAX_GRAMMAR_VARIANTS
+	MAX_GRAMMAR_VARIANTS,
+	MIN_GRAMMAR_SENTENCES
 } from './grammar-card';
 import {
 	CONTRAST_KINDS,
@@ -106,7 +107,7 @@ function checkBase(raw: Rec, type: TargetType, problems: string[]) {
 	if (!str(raw.target)) problems.push('target is missing');
 	if (!str(raw.rule)) problems.push('rule is missing');
 	strArray(raw.modelSentences, 'modelSentences', problems, {
-		min: type === 'grammar' ? 2 : 1,
+		min: type === 'grammar' ? MIN_GRAMMAR_SENTENCES : 1,
 		max: type === 'grammar' ? MAX_GRAMMAR_SENTENCES : MAX_MODEL_SENTENCES
 	});
 	if (

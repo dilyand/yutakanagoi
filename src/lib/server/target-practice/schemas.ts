@@ -631,6 +631,7 @@ export const GrammarReviewResult = z.object({
 	coreSound: z.boolean(),
 	coreProblem: z.string().describe('what is wrong when coreSound is false, else ""'),
 	watchOutSound: z.boolean(),
+	modelSentences: verdicts(),
 	uses: verdicts(),
 	neighbours: verdicts(),
 	attachmentOk: z.boolean().describe('true as well when no attachment examples were given'),

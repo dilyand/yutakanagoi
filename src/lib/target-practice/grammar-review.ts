@@ -1,10 +1,11 @@
+import { MIN_GRAMMAR_SENTENCES } from './grammar-card';
 import type { GrammarCard } from './types';
 
 /**
  * The pure side of the Grammar card review (design doc §0.6.3): rendering the
  * attachment table as concrete sentences the reviewer can judge, and applying
  * the reviewer's verdicts. A disputed field is DROPPED and the card kept; only a
- * disputed core (rule, form, watch-out, model sentences) or no use left fails it.
+ * disputed core (rule, form line), fewer than two model sentences, or no use left fails it.
  */
 
 // --- Applying the verdicts ---------------------------------------------------
@@ -20,6 +21,7 @@ export interface GrammarReview {
 	coreSound: boolean;
 	coreProblem: string;
 	watchOutSound: boolean;
+	modelSentences: Verdict[];
 	uses: Verdict[];
 	neighbours: Verdict[];
 	attachmentOk: boolean;
@@ -54,6 +56,18 @@ export function applyGrammarReview(card: GrammarCard, review: GrammarReview): Re
 		return { ok: false, problem: review.coreProblem || 'the review disputed the card' };
 	}
 	const dropped: string[] = [];
+	const sentenceDrops: string[] = [];
+	const modelSentences = keepPassed(
+		card.modelSentences,
+		review.modelSentences,
+		'model sentence',
+		(s) => s,
+		sentenceDrops
+	);
+	if (modelSentences.length < MIN_GRAMMAR_SENTENCES) {
+		return { ok: false, problem: `too few model sentences passed: ${sentenceDrops.join('; ')}` };
+	}
+	dropped.push(...sentenceDrops);
 	const uses = keepPassed(card.uses, review.uses, 'use', (u) => String(u.id), dropped);
 	if (uses.length === 0) return { ok: false, problem: 'the review disputed every use' };
 
@@ -78,6 +92,7 @@ export function applyGrammarReview(card: GrammarCard, review: GrammarReview): Re
 		card: {
 			...card,
 			watchOut,
+			modelSentences,
 			uses,
 			attachment,
 			register,

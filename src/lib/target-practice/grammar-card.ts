@@ -18,6 +18,7 @@ import type {
  * are simply skipped. Only `uses` can fail a card, and that is validateCard's job.
  */
 
+export const MIN_GRAMMAR_SENTENCES = 2;
 export const MAX_GRAMMAR_SENTENCES = 3;
 export const MAX_GRAMMAR_USES = 3;
 export const MAX_GRAMMAR_NEIGHBOURS = 3;

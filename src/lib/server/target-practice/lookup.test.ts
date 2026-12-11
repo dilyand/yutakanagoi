@@ -262,6 +262,7 @@ describe('lookupCard, Grammar', () => {
 		coreSound: true,
 		coreProblem: '',
 		watchOutSound: true,
+		modelSentences: [pass(1), pass(2), pass(3)],
 		uses: [pass(1)],
 		neighbours: [pass(1), pass(2)],
 		attachmentOk: true,

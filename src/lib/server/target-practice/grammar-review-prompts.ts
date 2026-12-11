@@ -21,10 +21,15 @@ const RULES =
 	'would sign off on it as written; with any real doubt, set ok to false and say why in one short ' +
 	'English sentence. Do not rewrite anything. For the lists, give one verdict per entry, with n ' +
 	"the entry's number as shown. The parts: " +
-	'(1) CORE — "coreSound": the rule, the form line and the model sentences are correct, and ' +
-	'every model sentence is natural Japanese that really uses this pattern. If not, say what is ' +
-	'wrong in "coreProblem". "watchOutSound": the watch-out is correct and makes sense to a ' +
-	'learner; if it is garbled or wrong, set it to false (only the watch-out is then dropped). ' +
+	'(1) CORE — "coreSound": the rule and the form line are correct. The form line must give the ' +
+	'right linking word for every kind of host word it mentions, and must not contradict itself. If ' +
+	'not, say what is wrong in "coreProblem". "watchOutSound": the watch-out is correct and makes ' +
+	'sense to a learner; if it is garbled or wrong, set it to false (only the watch-out is then ' +
+	'dropped). "modelSentences": one verdict per sentence; ok when it is correct, natural ' +
+	'Japanese that really uses this pattern. A sentence that is merely not the most natural ' +
+	'phrasing available is still ok; mark it not ok only when it is ungrammatical, sounds wrong ' +
+	'to a native speaker, or does not really use the pattern (a disputed sentence is dropped from ' +
+	'the card, so say what is wrong with it). ' +
 	"(2) USES — each use's gloss is accurate and its example is natural and can ONLY be read as that " +
 	'use (not as another use, nor as a neighbouring pattern). Each use must also be a genuinely ' +
 	'different use of the pattern: the same use with a negative verb, another tense or another ' +
