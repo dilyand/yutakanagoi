@@ -628,8 +628,13 @@ const verdicts = () =>
 	);
 
 export const GrammarReviewResult = z.object({
-	coreSound: z.boolean(),
-	coreProblem: z.string().describe('what is wrong when coreSound is false, else ""'),
+	ruleSound: z.boolean(),
+	ruleProblem: z.string().describe('what is wrong when ruleSound is false, else ""'),
+	formSound: z.boolean(),
+	formWhy: z.string().describe('what is wrong with the form line when formSound is false, else ""'),
+	formFix: z
+		.string()
+		.describe('the corrected form line when formSound is false and you are sure of it, else ""'),
 	watchOutSound: z.boolean(),
 	modelSentences: verdicts(),
 	uses: verdicts(),

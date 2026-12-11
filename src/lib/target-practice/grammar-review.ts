@@ -5,8 +5,12 @@ import type { GrammarCard } from './types';
  * The pure side of the Grammar card review (design doc §0.6.3): rendering the
  * attachment table as concrete sentences the reviewer can judge, and applying
  * the reviewer's verdicts. A disputed field is DROPPED and the card kept; only a
- * disputed core (rule, form line), fewer than two model sentences, or no use left fails it.
+ * disputed rule, a disputed form line the reviewer cannot correct, fewer than two model
+ * sentences, or no use left fails it. A disputed form line it CAN correct is replaced by the correction.
  */
+
+/** A corrected form line longer than this is not a one-line summary; it counts as no correction. */
+const MAX_FORM_LENGTH = 400;
 
 // --- Applying the verdicts ---------------------------------------------------
 
@@ -18,8 +22,11 @@ export interface Verdict {
 }
 
 export interface GrammarReview {
-	coreSound: boolean;
-	coreProblem: string;
+	ruleSound: boolean;
+	ruleProblem: string;
+	formSound: boolean;
+	formWhy: string;
+	formFix: string;
 	watchOutSound: boolean;
 	modelSentences: Verdict[];
 	uses: Verdict[];
@@ -52,10 +59,21 @@ function keepPassed<T>(
 }
 
 export function applyGrammarReview(card: GrammarCard, review: GrammarReview): ReviewOutcome {
-	if (!review.coreSound) {
-		return { ok: false, problem: review.coreProblem || 'the review disputed the card' };
+	if (!review.ruleSound) {
+		return { ok: false, problem: review.ruleProblem || 'the review disputed the rule' };
 	}
 	const dropped: string[] = [];
+	let form = card.form;
+	if (!review.formSound) {
+		const fix = review.formFix.trim();
+		if (fix === '' || fix.length > MAX_FORM_LENGTH) {
+			return { ok: false, problem: review.formWhy || 'the review disputed the form line' };
+		}
+		dropped.push(
+			`form line corrected: "${card.form}" → "${fix}" (${review.formWhy || 'disputed'})`
+		);
+		form = fix;
+	}
 	const sentenceDrops: string[] = [];
 	const modelSentences = keepPassed(
 		card.modelSentences,
@@ -91,6 +109,7 @@ export function applyGrammarReview(card: GrammarCard, review: GrammarReview): Re
 		dropped,
 		card: {
 			...card,
+			form,
 			watchOut,
 			modelSentences,
 			uses,

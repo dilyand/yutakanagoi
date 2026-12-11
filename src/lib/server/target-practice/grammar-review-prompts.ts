@@ -19,11 +19,16 @@ const ROLE =
 const RULES =
 	'Judge each part below. Set ok to true only when you are confident a native Japanese teacher ' +
 	'would sign off on it as written; with any real doubt, set ok to false and say why in one short ' +
-	'English sentence. Do not rewrite anything. For the lists, give one verdict per entry, with n ' +
+	'English sentence. Do not rewrite anything, except the form line when part (1) says to. For the lists, give one verdict per entry, with n ' +
 	"the entry's number as shown. The parts: " +
-	'(1) CORE — "coreSound": the rule and the form line are correct. The form line must give the ' +
-	'right linking word for every kind of host word it mentions, and must not contradict itself. If ' +
-	'not, say what is wrong in "coreProblem". "watchOutSound": the watch-out is correct and makes ' +
+	'(1) CORE — "ruleSound": the rule is correct; if not, say what is wrong in "ruleProblem". ' +
+	'"formSound": the form line is correct. It must give the right linking word for every kind ' +
+	'of host word it mentions, and must not contradict itself. If it is not, say what is wrong in ' +
+	'"formWhy" and, when you are sure of the right line, write it in "formFix": one short ' +
+	'plain-English line in the same style (one clause per kind of host word, naming the exact ' +
+	'linking word, with Japanese examples), covering only what you are sure of; otherwise leave ' +
+	'"formFix" empty. Leave "formWhy" and "formFix" empty when the form line is sound. ' +
+	'"watchOutSound": the watch-out is correct and makes ' +
 	'sense to a learner; if it is garbled or wrong, set it to false (only the watch-out is then ' +
 	'dropped). "modelSentences": one verdict per sentence; ok when it is correct, natural ' +
 	'Japanese that really uses this pattern. A sentence that is merely not the most natural ' +

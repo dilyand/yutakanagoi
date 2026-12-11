@@ -7,8 +7,11 @@ import type { GrammarCard } from './types';
 const card = grammarKakadouka.card as GrammarCard;
 const pass = (n: number) => ({ n, ok: true, why: '' });
 const allPass: GrammarReview = {
-	coreSound: true,
-	coreProblem: '',
+	ruleSound: true,
+	ruleProblem: '',
+	formSound: true,
+	formWhy: '',
+	formFix: '',
 	watchOutSound: true,
 	modelSentences: [pass(1), pass(2), pass(3)],
 	uses: [pass(1)],
@@ -41,6 +44,31 @@ describe('applyGrammarReview', () => {
 		expect(outcome.card.variants).toEqual([]);
 		expect(outcome.card.uses).toEqual(card.uses);
 		expect(outcome.dropped).toHaveLength(3);
+	});
+
+	it('replaces a disputed form line with the reviewer’s correction and says so', () => {
+		const outcome = applyGrammarReview(card, {
+			...allPass,
+			formSound: false,
+			formWhy: 'な-adjectives take な',
+			formFix: 'Verb: dictionary form + かどうか. な-adjective: stem + かどうか (静かかどうか).'
+		});
+		expect(outcome.ok && outcome.card.form).toBe(
+			'Verb: dictionary form + かどうか. な-adjective: stem + かどうか (静かかどうか).'
+		);
+		expect(outcome.ok && outcome.dropped).toEqual([expect.stringContaining('form line corrected')]);
+		expect(outcome.ok && outcome.card.rule).toBe(card.rule);
+	});
+
+	it('fails the card, with the reviewer’s reason, when the form line is disputed and cannot be corrected', () => {
+		const disputed = { ...allPass, formSound: false, formWhy: 'Contradicts itself.' };
+		expect(applyGrammarReview(card, { ...disputed, formFix: '  ' })).toEqual({
+			ok: false,
+			problem: 'Contradicts itself.'
+		});
+		expect(applyGrammarReview(card, { ...disputed, formFix: 'x'.repeat(401) })).toMatchObject({
+			ok: false
+		});
 	});
 
 	it('drops a disputed model sentence and keeps the card while two remain', () => {
@@ -82,7 +110,7 @@ describe('applyGrammarReview', () => {
 
 	it('fails the card when the core is disputed or no use survives', () => {
 		expect(
-			applyGrammarReview(card, { ...allPass, coreSound: false, coreProblem: 'Wrong rule.' })
+			applyGrammarReview(card, { ...allPass, ruleSound: false, ruleProblem: 'Wrong rule.' })
 		).toEqual({
 			ok: false,
 			problem: 'Wrong rule.'

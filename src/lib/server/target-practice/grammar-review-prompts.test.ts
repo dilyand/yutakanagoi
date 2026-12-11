@@ -43,3 +43,14 @@ describe('grammarReviewPrompt: model sentences', () => {
 		expect(system).not.toContain('and the model sentences are correct');
 	});
 });
+
+describe('grammarReviewPrompt: form line', () => {
+	const { system } = grammarReviewPrompt(grammarKakadouka.card as GrammarCard);
+
+	it('asks for a verdict on the form line, and a correction only when sure', () => {
+		expect(system).toContain('"formSound"');
+		expect(system).toContain('"formFix"');
+		expect(system).toContain('when you are sure of the right line');
+		expect(system).toContain('except the form line');
+	});
+});

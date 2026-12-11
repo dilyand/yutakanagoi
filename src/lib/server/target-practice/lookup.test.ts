@@ -259,8 +259,11 @@ describe('lookupCard, Grammar', () => {
 	const confirmed = { type: 'grammar' as const, target: card.target };
 	const pass = (n: number) => ({ n, ok: true, why: '' });
 	const passing = {
-		coreSound: true,
-		coreProblem: '',
+		ruleSound: true,
+		ruleProblem: '',
+		formSound: true,
+		formWhy: '',
+		formFix: '',
 		watchOutSound: true,
 		modelSentences: [pass(1), pass(2), pass(3)],
 		uses: [pass(1)],
@@ -322,6 +325,23 @@ describe('lookupCard, Grammar', () => {
 		);
 	});
 
+	it('keeps the card with the reviewer’s corrected form line, and logs the correction', async () => {
+		modelSays(wire(), {
+			...passing,
+			formSound: false,
+			formWhy: 'wrong linking word',
+			formFix: 'Plain verb + かどうか.'
+		});
+		const result = await lookupCard(supabase, 7, confirmed);
+		expect(result).toMatchObject({ status: 'ok', card: { form: 'Plain verb + かどうか.' } });
+		expect(callClaudeMock).toHaveBeenCalledTimes(2);
+		expect(logError).toHaveBeenCalledWith(
+			'target-practice/lookup/card',
+			expect.any(Error),
+			expect.objectContaining({ dropped: [expect.stringMatching(/^form line corrected/)] })
+		);
+	});
+
 	it('keeps a field the writer left unusable out of the card and logs it', async () => {
 		const bad = wire();
 		bad.result.card.register = { level: 'rude', medium: 'spoken' };
@@ -336,7 +356,7 @@ describe('lookupCard, Grammar', () => {
 	});
 
 	describe('when the review disputes the core', () => {
-		const disputed = { ...passing, coreSound: false, coreProblem: 'The form line is wrong.' };
+		const disputed = { ...passing, ruleSound: false, ruleProblem: 'The rule is wrong.' };
 
 		afterEach(() => vi.restoreAllMocks());
 
@@ -351,13 +371,13 @@ describe('lookupCard, Grammar', () => {
 			]);
 			expect(parse.mock.calls[0][0].messages[0].content).not.toContain('reviewer rejected');
 			expect(parse.mock.calls[2][0].messages[0].content).toContain(
-				'A reviewer rejected an earlier attempt at this card: The form line is wrong.'
+				'A reviewer rejected an earlier attempt at this card: The rule is wrong.'
 			);
 			expect(logError).toHaveBeenCalledWith(
 				'target-practice/lookup/card',
 				expect.any(Error),
 				expect.objectContaining({
-					problem: 'The form line is wrong.',
+					problem: 'The rule is wrong.',
 					attempt: 1,
 					retried: true
 				})
@@ -367,8 +387,8 @@ describe('lookupCard, Grammar', () => {
 		it('fails the card, as any malformed one, when the second attempt is disputed too', async () => {
 			modelSaysInOrder(wire(), disputed, wire(), {
 				...passing,
-				coreSound: false,
-				coreProblem: 'Still wrong.'
+				ruleSound: false,
+				ruleProblem: 'Still wrong.'
 			});
 			await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) =>
 				isHttpError(e, 502)
@@ -408,7 +428,7 @@ describe('lookupCard, Grammar', () => {
 			expect(logError).toHaveBeenCalledWith(
 				'target-practice/lookup/card',
 				expect.any(Error),
-				expect.objectContaining({ problem: 'The form line is wrong.', retried: false })
+				expect.objectContaining({ problem: 'The rule is wrong.', retried: false })
 			);
 		});
 
