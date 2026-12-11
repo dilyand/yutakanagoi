@@ -20,14 +20,15 @@ export const GRAMMAR_REVIEW_TIMEOUT_MS = 30_000;
 export async function reviewGrammarCard(
 	supabase: SupabaseClient,
 	userId: number,
-	card: GrammarCard
+	card: GrammarCard,
+	timeoutMs: number = GRAMMAR_REVIEW_TIMEOUT_MS
 ): Promise<GrammarReview> {
 	const { system, user } = grammarReviewPrompt(card);
 	const response = await callClaude({
 		supabase,
 		userId,
 		kind: 'ceiling',
-		timeoutMs: GRAMMAR_REVIEW_TIMEOUT_MS,
+		timeoutMs,
 		maxRetries: 0,
 		call: (client) =>
 			client.messages.parse({

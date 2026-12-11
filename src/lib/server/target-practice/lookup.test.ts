@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Anthropic from '@anthropic-ai/sdk';
 import { isHttpError } from '@sveltejs/kit';
@@ -272,23 +272,23 @@ describe('lookupCard, Grammar', () => {
 		restrictions: []
 	};
 
-	/** The card call's answer, then the review call's (a function throws). */
-	function modelSays(cardWire: unknown, review: unknown) {
+	/** The model's answers in call order: card, review, then (after a retry) card, review. A function throws. */
+	function modelSaysInOrder(...answers: unknown[]) {
 		const parse = vi.fn();
 		let call = 0;
-		callClaudeMock.mockImplementation(
-			async (opts: { kind: string; call: (c: unknown) => unknown }) => {
-				const next = call++ === 0 ? cardWire : review;
-				if (typeof next === 'function') return (next as () => never)();
-				parse.mockResolvedValueOnce({
-					usage: { input_tokens: 1, output_tokens: 1 },
-					parsed_output: next
-				});
-				return opts.call({ messages: { parse } });
-			}
-		);
+		callClaudeMock.mockImplementation(async (opts: { call: (c: unknown) => unknown }) => {
+			const next = answers[call++];
+			if (typeof next === 'function') return (next as () => never)();
+			parse.mockResolvedValueOnce({
+				usage: { input_tokens: 1, output_tokens: 1 },
+				parsed_output: next
+			});
+			return opts.call({ messages: { parse } });
+		});
 		return parse;
 	}
+	/** The card call's answer, then the review call's. */
+	const modelSays = (cardWire: unknown, review: unknown) => modelSaysInOrder(cardWire, review);
 	const wire = () => ({ result: { card: grammarModelBody(card) } });
 
 	it('writes the card, then has the review model check it, with no dictionary read', async () => {
@@ -334,14 +334,88 @@ describe('lookupCard, Grammar', () => {
 		);
 	});
 
-	it('fails the card, as any malformed one, when the review disputes its core', async () => {
-		modelSays(wire(), { ...passing, coreSound: false, coreProblem: 'The rule is wrong.' });
-		await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) => isHttpError(e, 502));
-		expect(logError).toHaveBeenCalledWith(
-			'target-practice/lookup/card',
-			expect.any(Error),
-			expect.objectContaining({ problem: 'The rule is wrong.' })
-		);
+	describe('when the review disputes the core', () => {
+		const disputed = { ...passing, coreSound: false, coreProblem: 'The form line is wrong.' };
+
+		afterEach(() => vi.restoreAllMocks());
+
+		it('writes the card again with the reviewer’s reason, and returns it if the second review passes', async () => {
+			const parse = modelSaysInOrder(wire(), disputed, wire(), passing);
+			expect(await lookupCard(supabase, 7, confirmed)).toEqual({ status: 'ok', card });
+			expect(callClaudeMock.mock.calls.map((c) => c[0].kind)).toEqual([
+				'lookup',
+				'ceiling',
+				'lookup',
+				'ceiling'
+			]);
+			expect(parse.mock.calls[0][0].messages[0].content).not.toContain('reviewer rejected');
+			expect(parse.mock.calls[2][0].messages[0].content).toContain(
+				'A reviewer rejected an earlier attempt at this card: The form line is wrong.'
+			);
+			expect(logError).toHaveBeenCalledWith(
+				'target-practice/lookup/card',
+				expect.any(Error),
+				expect.objectContaining({
+					problem: 'The form line is wrong.',
+					attempt: 1,
+					retried: true
+				})
+			);
+		});
+
+		it('fails the card, as any malformed one, when the second attempt is disputed too', async () => {
+			modelSaysInOrder(wire(), disputed, wire(), {
+				...passing,
+				coreSound: false,
+				coreProblem: 'Still wrong.'
+			});
+			await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) =>
+				isHttpError(e, 502)
+			);
+			expect(callClaudeMock).toHaveBeenCalledTimes(4);
+			expect(logError).toHaveBeenCalledWith(
+				'target-practice/lookup/card',
+				expect.any(Error),
+				expect.objectContaining({ problem: 'Still wrong.', attempt: 2, retried: false })
+			);
+		});
+
+		it('does not write it a third time', async () => {
+			modelSaysInOrder(wire(), disputed, wire(), disputed, wire(), passing);
+			await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) =>
+				isHttpError(e, 502)
+			);
+			expect(callClaudeMock).toHaveBeenCalledTimes(4);
+		});
+
+		it('shrinks the retry’s timeouts to what is left of the route’s time', async () => {
+			// 20s gone: 35s left, split 45% / 55%.
+			vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(20_000);
+			modelSaysInOrder(wire(), disputed, wire(), passing);
+			await lookupCard(supabase, 7, confirmed);
+			const timeouts = callClaudeMock.mock.calls.map((c) => c[0].timeoutMs);
+			expect(timeouts).toEqual([25_000, 30_000, 15_750, 19_250]);
+		});
+
+		it('fails at once, without a second write, when too little time is left', async () => {
+			vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(30_000);
+			modelSaysInOrder(wire(), disputed);
+			await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) =>
+				isHttpError(e, 502)
+			);
+			expect(callClaudeMock).toHaveBeenCalledTimes(2);
+			expect(logError).toHaveBeenCalledWith(
+				'target-practice/lookup/card',
+				expect.any(Error),
+				expect.objectContaining({ problem: 'The form line is wrong.', retried: false })
+			);
+		});
+
+		it('retries when no use survives the review, too', async () => {
+			const noUse = { ...passing, uses: [{ n: 1, ok: false, why: 'not a use' }] };
+			modelSaysInOrder(wire(), noUse, wire(), passing);
+			expect(await lookupCard(supabase, 7, confirmed)).toEqual({ status: 'ok', card });
+		});
 	});
 
 	it('keeps the card without the drill-keying fields when the review cannot run', async () => {

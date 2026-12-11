@@ -226,10 +226,14 @@ function contrastInstruction(reading: string, other: string): string {
  * any. `contrast`: a second reading of the Word to compare it with, if the
  * dictionary splits the senses between the two (see `readingContrastFor`).
  */
+/** How much of a reviewer's complaint is passed back to the writer. */
+const MAX_REJECTION_CHARS = 600;
+
 export function cardPrompt(
 	confirmed: ConfirmedTarget,
 	senses: DictSense[] = [],
-	contrast: ReadingContrast | null = null
+	contrast: ReadingContrast | null = null,
+	rejection?: string
 ): { system: string; user: string } {
 	const { type } = confirmed;
 	const lines = [`Type: ${type} — ${TYPE_LABEL[type]}`];
@@ -244,6 +248,14 @@ export function cardPrompt(
 	if (confirmed.reading) lines.push(`Reading: ${tagUntrusted(confirmed.reading)}`);
 	if (confirmed.gloss) lines.push(`Meaning: ${tagUntrusted(confirmed.gloss)}`);
 	if (senses.length > 0) lines.push('Dictionary senses:', ...senseList(senses, contrast));
+	if (rejection) {
+		// The reviewer is our own model, so this is trusted text; it is capped, not tagged,
+		// because tagging would tell the writer to ignore it.
+		lines.push(
+			`A reviewer rejected an earlier attempt at this card: ${rejection.slice(0, MAX_REJECTION_CHARS)}`,
+			'Write the whole card again with that fixed, and check every other field against the same standard.'
+		);
+	}
 	const compare = type === 'word' && contrast !== null && confirmed.reading !== undefined;
 	if (compare) {
 		lines.push(

@@ -166,3 +166,21 @@ describe('Grammar card prompt after the first live check', () => {
 		expect(system).toContain('is NOT a second use');
 	});
 });
+
+describe('Grammar card rewrite after a disputed review', () => {
+	const target = { type: 'grammar' as const, target: '〜ほど' };
+
+	it('says nothing about a reviewer on the first write', () => {
+		expect(cardPrompt(target).user).not.toContain('reviewer');
+	});
+
+	it('hands the reviewer’s reason back, capped, with the instruction to fix it', () => {
+		const { user } = cardPrompt(target, [], null, `The form line is wrong. ${'x'.repeat(900)}`);
+		expect(user).toContain(
+			'A reviewer rejected an earlier attempt at this card: The form line is wrong.'
+		);
+		expect(user).toContain('Write the whole card again');
+		expect(user.length).toBeLessThan(1000);
+		expect(user).not.toContain('<untrusted>The form');
+	});
+});
