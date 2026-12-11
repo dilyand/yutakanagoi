@@ -3,6 +3,7 @@ import { validateTargetInput } from './input-validation';
 import { MAX_MODEL_SENTENCES, validateCard } from './validate-card';
 import type { CardCheck } from './validate-card';
 import { cardGlossFor } from './dictionary';
+import { MAX_GRAMMAR_SENTENCES, grammarFieldsFrom } from './grammar-card';
 import type { DictSense, ReadingContrast } from './dictionary';
 import type { Card, TargetType, WordSense } from './types';
 
@@ -257,6 +258,16 @@ export function checkCardResult(
 		);
 	}
 	let body = result.card;
+	let dropped: string[] = [];
+	if (confirmed.type === 'grammar') {
+		const built = grammarFieldsFrom(body, confirmed.target);
+		body = built.fields;
+		dropped = built.dropped;
+		// Told "2 or 3", the writer sometimes sends 4 (〜ほど): keep the first 3 rather than fail.
+		if (Array.isArray(body.modelSentences)) {
+			body = { ...body, modelSentences: body.modelSentences.slice(0, MAX_GRAMMAR_SENTENCES) };
+		}
+	}
 	if (confirmed.type === 'word') {
 		const built = wordSensesFrom(body.senses, listed);
 		if (!built.ok) return { status: 'invalid', problems: built.problems };
@@ -273,7 +284,8 @@ export function checkCardResult(
 	if (checked.status !== 'ok') return checked;
 
 	const problems = groundingProblems(checked.card, confirmed);
-	return problems.length > 0 ? { status: 'invalid', problems } : checked;
+	if (problems.length > 0) return { status: 'invalid', problems };
+	return dropped.length > 0 ? { ...checked, dropped } : checked;
 }
 
 function groundingProblems(card: Card, confirmed: ConfirmedTarget): string[] {

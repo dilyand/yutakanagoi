@@ -15,9 +15,39 @@ const card: GrammarCard = {
 		'この答えが正しいかどうか、先生に聞いてみよう。'
 	],
 	form: 'Plain form + かどうか. For nouns and な-adjectives drop だ (本当かどうか).',
-	use: 'Embeds a yes/no question inside a larger sentence, usually with 分かる, 知る, 調べる, 確かめる or 決める.',
+	uses: [
+		{
+			id: 1,
+			gloss:
+				'Embeds a yes/no question in a larger sentence, usually with 分かる, 知る, 調べる, 確かめる or 決める.',
+			example: '彼が来るかどうか、まだ分かりません。'
+		}
+	],
 	watchOut: 'Not "regardless of whether" — that is ても〜なくても.',
-	neighbours: ['〜ても〜なくても', '〜か否か']
+	neighbours: [
+		{
+			pattern: '〜ても〜なくても',
+			reading: 'ても〜なくても',
+			gloss: 'whether or not; regardless of whether',
+			difference:
+				'かどうか asks which of the two is true; ても〜なくても says the result is the same either way.'
+		},
+		{
+			pattern: '〜か否か',
+			reading: 'かいなか',
+			gloss: 'whether or not (formal, written)',
+			difference: 'The same meaning as かどうか, but stiff and written.'
+		}
+	],
+	attachment: {
+		verb: { connector: 'plain', insert: '' },
+		iAdjective: { connector: 'plain', insert: '' },
+		naAdjective: { connector: 'stem', insert: '' },
+		noun: { connector: 'stem', insert: '' }
+	},
+	register: { level: 'neutral', medium: 'both' },
+	variants: [{ text: '〜か否か', note: 'Formal, mostly written.' }],
+	restrictions: []
 };
 
 const ONE_PATTERN = 'misread_similar_pattern:ても〜なくても';

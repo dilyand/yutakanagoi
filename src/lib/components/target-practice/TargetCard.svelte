@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Card, WordSense } from '$lib/target-practice/types';
 	import { PAGE_TITLES, SENSES_ON_MAIN_PAGE, cardPages } from '$lib/target-practice/card-pages';
+	import { attachmentRows } from '$lib/target-practice/grammar-attachment';
 	import JaText from './JaText.svelte';
 
 	// The Notice phase (design doc §4): the confirmed card plus its model
@@ -68,10 +69,17 @@
 			<dl class="tp-facts">
 				<dt>Form</dt>
 				<dd>{card.form}</dd>
-				<dt>Use</dt>
-				<dd>{card.use}</dd>
-				<dt>Watch out</dt>
-				<dd>{card.watchOut}</dd>
+				{#if card.uses.length === 1}
+					<dt>Use</dt>
+					<dd>
+						{card.uses[0].gloss}
+						<span class="tp-sense-example"><JaText text={card.uses[0].example} /></span>
+					</dd>
+				{/if}
+				{#if card.watchOut}
+					<dt>Watch out</dt>
+					<dd>{card.watchOut}</dd>
+				{/if}
 			</dl>
 		{:else if card.type === 'word'}
 			{@render senses(card.senses.slice(0, SENSES_ON_MAIN_PAGE), 1)}
@@ -95,6 +103,65 @@
 				</li>
 			{/each}
 		</ul>
+	{:else if page === 'uses' && card.type === 'grammar'}
+		<ol class="tp-senses">
+			{#each card.uses as use (use.id)}
+				<li>
+					<strong>{use.gloss}</strong>
+					<span class="tp-sense-example"><JaText text={use.example} /></span>
+				</li>
+			{/each}
+		</ol>
+	{:else if page === 'attaches' && card.type === 'grammar'}
+		{#if card.attachment}
+			<ul class="tp-forms">
+				{#each attachmentRows(card.target, card.attachment) as row (row.label)}
+					<li>
+						{row.label}: {row.how}
+						<span class="tp-form-gloss">— <JaText text={row.example} /></span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if card.restrictions.length > 0}
+			<p class="tp-facts-title">Limits</p>
+			<ul class="tp-forms">
+				{#each card.restrictions as restriction (restriction)}
+					<li>{restriction}</li>
+				{/each}
+			</ul>
+		{/if}
+	{:else if page === 'neighbours' && card.type === 'grammar'}
+		<ul class="tp-senses">
+			{#each card.neighbours as neighbour (neighbour.pattern)}
+				<li>
+					<strong><JaText text={neighbour.pattern} /></strong>
+					— {neighbour.gloss}
+					<span class="tp-sense-example">{neighbour.difference}</span>
+				</li>
+			{/each}
+		</ul>
+	{:else if page === 'variants' && card.type === 'grammar'}
+		{#if card.register}
+			<p class="tp-rule">
+				{card.register.level === 'neutral'
+					? 'Neutral'
+					: card.register.level === 'formal'
+						? 'Formal'
+						: 'Casual'},
+				{card.register.medium === 'both' ? 'spoken and written' : card.register.medium}.
+			</p>
+		{/if}
+		{#if card.variants.length > 0}
+			<ul class="tp-forms">
+				{#each card.variants as variant (variant.text)}
+					<li>
+						<JaText text={variant.text} />
+						<span class="tp-form-gloss">— {variant.note}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	{:else if page === 'sentences'}
 		<ul class="tp-model-sentences">
 			{#each card.modelSentences as sentence (sentence)}

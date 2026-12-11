@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Anthropic from '@anthropic-ai/sdk';
 import { isHttpError } from '@sveltejs/kit';
@@ -17,9 +17,14 @@ vi.mock('./dictionary-lookup', () => ({ readCardDictionary }));
 
 import { UsageCapError } from './claude-call';
 import { lookupCandidates, lookupCard } from './lookup';
-import { wordKibishii, contrastKimeruKimaru } from '$lib/target-practice/fixtures';
+import {
+	contrastKimeruKimaru,
+	grammarKakadouka,
+	wordKibishii
+} from '$lib/target-practice/fixtures';
+import { grammarModelBody } from '$lib/target-practice/fixtures/grammar-wire';
 import { dictionarySensesFor, wordWireBody } from '$lib/target-practice/fixtures/word-dictionary';
-import type { Card, WordCard } from '$lib/target-practice/types';
+import type { Card, GrammarCard, WordCard } from '$lib/target-practice/types';
 
 const supabase = {} as SupabaseClient;
 
@@ -246,5 +251,213 @@ describe('lookupCard', () => {
 			new UsageCapError('cap_reached', 'lookup', new Date('2026-10-18T00:00:00Z'))
 		);
 		expect(await lookupCard(supabase, 7, confirmed)).toMatchObject({ status: 'limit' });
+	});
+});
+
+describe('lookupCard, Grammar', () => {
+	const card = grammarKakadouka.card as GrammarCard;
+	const confirmed = { type: 'grammar' as const, target: card.target };
+	const pass = (n: number) => ({ n, ok: true, why: '' });
+	const passing = {
+		ruleSound: true,
+		ruleProblem: '',
+		formSound: true,
+		formWhy: '',
+		formFix: '',
+		watchOutSound: true,
+		modelSentences: [pass(1), pass(2), pass(3)],
+		uses: [pass(1)],
+		neighbours: [pass(1), pass(2)],
+		attachmentOk: true,
+		attachmentWhy: '',
+		registerOk: true,
+		registerWhy: '',
+		variants: [pass(1)],
+		restrictions: []
+	};
+
+	/** The model's answers in call order: card, review, then (after a retry) card, review. A function throws. */
+	function modelSaysInOrder(...answers: unknown[]) {
+		const parse = vi.fn();
+		let call = 0;
+		callClaudeMock.mockImplementation(async (opts: { call: (c: unknown) => unknown }) => {
+			const next = answers[call++];
+			if (typeof next === 'function') return (next as () => never)();
+			parse.mockResolvedValueOnce({
+				usage: { input_tokens: 1, output_tokens: 1 },
+				parsed_output: next
+			});
+			return opts.call({ messages: { parse } });
+		});
+		return parse;
+	}
+	/** The card call's answer, then the review call's. */
+	const modelSays = (cardWire: unknown, review: unknown) => modelSaysInOrder(cardWire, review);
+	const wire = () => ({ result: { card: grammarModelBody(card) } });
+
+	it('writes the card, then has the review model check it, with no dictionary read', async () => {
+		const parse = modelSays(wire(), passing);
+		expect(await lookupCard(supabase, 7, confirmed)).toEqual({ status: 'ok', card });
+		expect(readCardDictionary).not.toHaveBeenCalled();
+		expect(parse).toHaveBeenCalledTimes(2);
+		expect(parse.mock.calls[1][0].model).toBe('claude-opus-5-5');
+		expect(callClaudeMock.mock.calls.map((c) => c[0].kind)).toEqual(['lookup', 'ceiling']);
+		expect(logError).not.toHaveBeenCalled();
+	});
+
+	it('drops what the review disputes, keeps the card and logs why', async () => {
+		modelSays(wire(), {
+			...passing,
+			attachmentOk: false,
+			attachmentWhy: 'な-adjectives take だ here',
+			neighbours: [pass(1), { n: 2, ok: false, why: 'stiff, not confusable' }]
+		});
+		const result = await lookupCard(supabase, 7, confirmed);
+		expect(result).toMatchObject({ status: 'ok', card: { attachment: null } });
+		const kept = result.status === 'ok' && (result.card as GrammarCard).neighbours;
+		expect(kept).toHaveLength(1);
+		expect(logError).toHaveBeenCalledWith(
+			'target-practice/lookup/card',
+			expect.any(Error),
+			expect.objectContaining({
+				dropped: expect.arrayContaining([expect.stringMatching(/^attachment/)])
+			})
+		);
+	});
+
+	it('keeps the card with the reviewer’s corrected form line, and logs the correction', async () => {
+		modelSays(wire(), {
+			...passing,
+			formSound: false,
+			formWhy: 'wrong linking word',
+			formFix: 'Plain verb + かどうか.'
+		});
+		const result = await lookupCard(supabase, 7, confirmed);
+		expect(result).toMatchObject({ status: 'ok', card: { form: 'Plain verb + かどうか.' } });
+		expect(callClaudeMock).toHaveBeenCalledTimes(2);
+		expect(logError).toHaveBeenCalledWith(
+			'target-practice/lookup/card',
+			expect.any(Error),
+			expect.objectContaining({ dropped: [expect.stringMatching(/^form line corrected/)] })
+		);
+	});
+
+	it('keeps a field the writer left unusable out of the card and logs it', async () => {
+		const bad = wire();
+		bad.result.card.register = { level: 'rude', medium: 'spoken' };
+		modelSays(bad, { ...passing });
+		const result = await lookupCard(supabase, 7, confirmed);
+		expect(result).toMatchObject({ status: 'ok', card: { register: null } });
+		expect(logError).toHaveBeenCalledWith(
+			'target-practice/lookup/card',
+			expect.any(Error),
+			expect.objectContaining({ dropped: [expect.stringMatching(/^register/)] })
+		);
+	});
+
+	describe('when the review disputes the core', () => {
+		const disputed = { ...passing, ruleSound: false, ruleProblem: 'The rule is wrong.' };
+
+		afterEach(() => vi.restoreAllMocks());
+
+		it('writes the card again with the reviewer’s reason, and returns it if the second review passes', async () => {
+			const parse = modelSaysInOrder(wire(), disputed, wire(), passing);
+			expect(await lookupCard(supabase, 7, confirmed)).toEqual({ status: 'ok', card });
+			expect(callClaudeMock.mock.calls.map((c) => c[0].kind)).toEqual([
+				'lookup',
+				'ceiling',
+				'lookup',
+				'ceiling'
+			]);
+			expect(parse.mock.calls[0][0].messages[0].content).not.toContain('reviewer rejected');
+			expect(parse.mock.calls[2][0].messages[0].content).toContain(
+				'A reviewer rejected an earlier attempt at this card: The rule is wrong.'
+			);
+			expect(logError).toHaveBeenCalledWith(
+				'target-practice/lookup/card',
+				expect.any(Error),
+				expect.objectContaining({
+					problem: 'The rule is wrong.',
+					attempt: 1,
+					retried: true
+				})
+			);
+		});
+
+		it('fails the card, as any malformed one, when the second attempt is disputed too', async () => {
+			modelSaysInOrder(wire(), disputed, wire(), {
+				...passing,
+				ruleSound: false,
+				ruleProblem: 'Still wrong.'
+			});
+			await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) =>
+				isHttpError(e, 502)
+			);
+			expect(callClaudeMock).toHaveBeenCalledTimes(4);
+			expect(logError).toHaveBeenCalledWith(
+				'target-practice/lookup/card',
+				expect.any(Error),
+				expect.objectContaining({ problem: 'Still wrong.', attempt: 2, retried: false })
+			);
+		});
+
+		it('does not write it a third time', async () => {
+			modelSaysInOrder(wire(), disputed, wire(), disputed, wire(), passing);
+			await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) =>
+				isHttpError(e, 502)
+			);
+			expect(callClaudeMock).toHaveBeenCalledTimes(4);
+		});
+
+		it('shrinks the retry’s timeouts to what is left of the route’s time', async () => {
+			// 20s gone: 35s left, split 45% / 55%.
+			vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(20_000);
+			modelSaysInOrder(wire(), disputed, wire(), passing);
+			await lookupCard(supabase, 7, confirmed);
+			const timeouts = callClaudeMock.mock.calls.map((c) => c[0].timeoutMs);
+			expect(timeouts).toEqual([25_000, 30_000, 15_750, 19_250]);
+		});
+
+		it('fails at once, without a second write, when too little time is left', async () => {
+			vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(30_000);
+			modelSaysInOrder(wire(), disputed);
+			await expect(lookupCard(supabase, 7, confirmed)).rejects.toSatisfy((e) =>
+				isHttpError(e, 502)
+			);
+			expect(callClaudeMock).toHaveBeenCalledTimes(2);
+			expect(logError).toHaveBeenCalledWith(
+				'target-practice/lookup/card',
+				expect.any(Error),
+				expect.objectContaining({ problem: 'The rule is wrong.', retried: false })
+			);
+		});
+
+		it('retries when no use survives the review, too', async () => {
+			const noUse = { ...passing, uses: [{ n: 1, ok: false, why: 'not a use' }] };
+			modelSaysInOrder(wire(), noUse, wire(), passing);
+			expect(await lookupCard(supabase, 7, confirmed)).toEqual({ status: 'ok', card });
+		});
+	});
+
+	it('keeps the card without the drill-keying fields when the review cannot run', async () => {
+		modelSays(wire(), () => {
+			throw new Anthropic.AnthropicError('boom');
+		});
+		const result = await lookupCard(supabase, 7, confirmed);
+		expect(result).toMatchObject({
+			status: 'ok',
+			card: { uses: card.uses, attachment: null, neighbours: [], variants: [], register: null }
+		});
+		expect(logError).toHaveBeenCalled();
+	});
+
+	it('reports a usage cap on the review as the normal limit outcome', async () => {
+		modelSays(wire(), () => {
+			throw new UsageCapError('cap_reached', 'ceiling', new Date('2026-10-18T00:00:00Z'));
+		});
+		expect(await lookupCard(supabase, 7, confirmed)).toMatchObject({
+			status: 'limit',
+			reason: 'cap_reached'
+		});
 	});
 });

@@ -18,6 +18,9 @@ declare global {
 
 	// Injected by vite.config.ts's `define` from package.json's version field.
 	const __APP_VERSION__: string;
+	// Injected by vite.config.ts: true in dev and Vercel Preview builds, false in
+	// Production. Undefined under vitest, which does not load vite.config.ts.
+	const __SHOW_UNRELEASED_TYPES__: boolean | undefined;
 }
 
 export {};

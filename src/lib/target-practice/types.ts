@@ -103,6 +103,46 @@ export interface SetPhraseCard {
 	watchOuts: string[];
 }
 
+/** A distinct use of a grammar pattern (てしまう: completion / regret). */
+export interface GrammarUse {
+	/** Stable id on the card; assigned by code, 1-based. */
+	id: number;
+	gloss: string;
+	/** A Japanese sentence that can only be read as this use. */
+	example: string;
+}
+
+/** A pattern the target is confused with, and the one thing that tells them apart. */
+export interface GrammarNeighbour {
+	/** In 〜 notation. */
+	pattern: string;
+	reading: string;
+	gloss: string;
+	difference: string;
+}
+
+/** What a pattern attaches to, per host class. See grammar-card.ts. */
+export const HOST_CLASSES = ['verb', 'iAdjective', 'naAdjective', 'noun'] as const;
+export type HostClass = (typeof HOST_CLASSES)[number];
+
+export interface AttachmentCell {
+	/** How the host word is written before the pattern; the ids are listed in grammar-card.ts. */
+	connector: string;
+	/** Put between the host and the pattern: only with connector `stem`, on a な-adjective or noun. */
+	insert: '' | 'な' | 'の' | 'である';
+}
+
+/** Per host class: how it connects, or null when the pattern doesn't attach to it. */
+export type GrammarAttachment = Record<HostClass, AttachmentCell | null>;
+
+export const REGISTER_LEVELS = ['formal', 'neutral', 'casual'] as const;
+export const REGISTER_MEDIA = ['spoken', 'written', 'both'] as const;
+
+export interface GrammarRegister {
+	level: (typeof REGISTER_LEVELS)[number];
+	medium: (typeof REGISTER_MEDIA)[number];
+}
+
 export interface GrammarCard {
 	ok: true;
 	type: 'grammar';
@@ -110,11 +150,20 @@ export interface GrammarCard {
 	reading: string;
 	rule: string;
 	modelSentences: string[];
+	/** How it attaches, in prose for the learner; `attachment` is the same thing as a table for code. */
 	form: string;
-	use: string;
+	uses: GrammarUse[];
 	watchOut: string;
-	/** Closest neighbour patterns the Contrast phase tells the target apart from. */
-	neighbours: string[];
+	/** Closest confusable patterns (0-3); the drills that tell the target apart use them. */
+	neighbours: GrammarNeighbour[];
+	/** Null when the pattern does not fit the table or the review disputed it: no Connect drill. */
+	attachment: GrammarAttachment | null;
+	/** Null when the model's value was unusable. */
+	register: GrammarRegister | null;
+	/** Casual / written / polite forms of the same pattern (0-3). */
+	variants: { text: string; note: string }[];
+	/** Hard limits on what it can follow or who can be the subject (0-3). */
+	restrictions: string[];
 }
 
 export interface ContrastSide {
