@@ -345,6 +345,28 @@ export function conjugate(word: string, wordClass: WordClass, formId: string): s
 	return conjugateVerb(word, wordClass as VerbClass, formId as VerbFormId);
 }
 
+/**
+ * Other correct answers for a cell besides conjugate()'s canonical form.
+ * Today: the contracted causative-passive of a godan verb (願わされる for
+ * 願わせられる, 願わされた for 願わせられた). It is ordinary, correct Japanese
+ * and learners reach for it, so it must be accepted deterministically rather
+ * than left to the model-based leniency check. Not offered for godan_su
+ * (話さされる is avoided — the さ-さ clash) or for ichidan/suru/kuru, which
+ * have no contracted form.
+ */
+export function acceptedAlternatives(word: string, wordClass: WordClass, formId: string): string[] {
+	if (
+		wordClass.startsWith('godan_') &&
+		wordClass !== 'godan_su' &&
+		(formId === 'causative_passive' || formId === 'causative_passive_past')
+	) {
+		const causative = conjugateVerb(word, wordClass as VerbClass, 'causative');
+		const stem = causative.slice(0, -2); // drop せる, leaving the a-row stem
+		return [stem + (formId === 'causative_passive' ? 'される' : 'された')];
+	}
+	return [];
+}
+
 export interface ConjugationCell {
 	id: string;
 	wordClass: WordClass;

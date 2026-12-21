@@ -1,6 +1,10 @@
 <script lang="ts">
 	import type { WordState } from '$lib/drill-algorithm';
-	import { applyConjugationOutcome, conjugate } from '$lib/conjugation-engine';
+	import {
+		acceptedAlternatives,
+		applyConjugationOutcome,
+		conjugate
+	} from '$lib/conjugation-engine';
 	import type { WordClass } from '$lib/conjugation-word-list';
 	import {
 		checkConjugationLeniency,
@@ -155,7 +159,15 @@
 		const item = currentItem;
 		try {
 			const canonical = conjugate(item.word, item.wordClass as WordClass, item.formId);
-			let accepted = answerInput.trim() === canonical.trim();
+			const typed = answerInput.trim();
+			const alternatives = acceptedAlternatives(
+				item.word,
+				item.wordClass as WordClass,
+				item.formId
+			);
+			let accepted = typed === canonical.trim() || alternatives.includes(typed);
+			// Example sentence should use the form the learner actually gave.
+			const shownForm = alternatives.includes(typed) ? typed : canonical;
 			if (!accepted) {
 				const leniency = await checkConjugationLeniency(canonical, answerInput);
 				accepted = leniency.acceptable;
@@ -164,7 +176,7 @@
 			attemptsUsed += 1;
 
 			if (accepted) {
-				await fetchExample(item.word, item.meaning, canonical);
+				await fetchExample(item.word, item.meaning, shownForm);
 				recordFinalOutcome(item, answerInput);
 				phase = 'correct';
 			} else if (attemptsUsed < 3) {
