@@ -5,6 +5,15 @@ CLAUDE.md's "Keeping this doc useful" section. Short version: this file
 records what shipped and why, briefly — current behavior lives in
 `CLAUDE.md`, deep session-specific detail lives in memory.
 
+## 3.3.3 — Contracted causative-passive accepted in the conjugation drill
+
+The conjugation drill now accepts the contracted causative-passive of a godan
+verb (願わされる, 願わされた) as well as the long form (願わせられる), without
+asking the model. Before, the short form was left to the model-based leniency
+check, which accepted or rejected it inconsistently, and the hint and example
+were built from the long form. す-verbs (話さされる is avoided) and
+ichidan/する/来る have no contracted form, so nothing changes for them.
+
 ## 3.3.2 — JMdict acknowledgement on every screen
 
 The footer now carries the acknowledgement the EDRDG licence asks for wherever

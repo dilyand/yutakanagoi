@@ -333,7 +333,9 @@ output. There's no chunk-cutting or boundary-detection step — see
   the spec below and CHANGELOG 2.2.3.
 - `src/lib/conjugation-engine.ts` — `conjugate()`, a pure deterministic
   function. Grading tries an exact match against it first (zero Claude
-  calls for the common case).
+  calls for the common case), then against `acceptedAlternatives()` (other
+  correct forms, today the contracted godan causative-passive 願わされる),
+  and only then the model-based leniency check.
 - `src/lib/server/claude-evaluate.ts` — the only Claude API integration,
   called from `/api/evaluate`. Modes: vocab's `grade_answer`/
   `explain_word`/`evaluate_sentence`; conjugation's
