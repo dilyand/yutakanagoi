@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	acceptedAlternatives,
 	applyConjugationOutcome,
 	buildConjugationRegistry,
 	conjugate,
@@ -397,5 +398,19 @@ describe('conjugation registry reachability (2.2.1 fix)', () => {
 		const introduced = simulateIntroducedCellCount(registry, 0, 300);
 
 		expect(introduced).toBeLessThan(registry.length);
+	});
+});
+
+describe('acceptedAlternatives: contracted causative-passive', () => {
+	it.each([
+		['願う', 'godan_u', 'causative_passive', ['願わされる']],
+		['願う', 'godan_u', 'causative_passive_past', ['願わされた']],
+		['帰る', 'godan_ru', 'causative_passive', ['帰らされる']],
+		['飲む', 'godan_mu', 'causative_passive_past', ['飲まされた']],
+		['話す', 'godan_su', 'causative_passive', []],
+		['食べる', 'ichidan', 'causative_passive', []],
+		['願う', 'godan_u', 'causative', []]
+	])('%s (%s) %s', (word, wordClass, formId, expected) => {
+		expect(acceptedAlternatives(word, wordClass as VerbClass, formId)).toEqual(expected);
 	});
 });
