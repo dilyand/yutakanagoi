@@ -26,7 +26,8 @@ import {
 	toRawItems
 } from './schemas';
 import { wordModelBody, wordWireBody } from '$lib/target-practice/fixtures/word-dictionary';
-import type { WordCard } from '$lib/target-practice/types';
+import { grammarModelBody } from '$lib/target-practice/fixtures/grammar-wire';
+import type { GrammarCard, WordCard } from '$lib/target-practice/types';
 import { toWire, wirePayload } from './wire-test-support';
 import { spareQuota } from '$lib/target-practice/generation';
 
@@ -104,13 +105,21 @@ function body(card: Card): Record<string, unknown> {
 describe('card schemas vs the Appendix A fixtures', () => {
 	// z.object strips unknown keys, so a field missing from the schema shows up
 	// as a difference after the round trip.
-	it.each([grammarKakadouka, contrastKimeruKimaru, kanjiKai, setPhraseOtsukaresama])(
+	it.each([contrastKimeruKimaru, kanjiKai, setPhraseOtsukaresama])(
 		'parse the $name card body unchanged',
 		({ card }) => {
 			const parsed = CARD_RESULT_SCHEMAS[card.type].parse({ result: { card: body(card) } });
 			expect(toModelCardResult(parsed)).toEqual({ ok: true, card: body(card) });
 		}
 	);
+
+	// A Grammar's wire body differs from its card too: no use ids, a table with "" for a class
+	// it does not follow.
+	it('parses a Grammar card body unchanged on the wire', () => {
+		const card = grammarKakadouka.card as GrammarCard;
+		const parsed = CARD_RESULT_SCHEMAS.grammar.parse({ result: { card: grammarModelBody(card) } });
+		expect(toModelCardResult(parsed)).toEqual({ ok: true, card: grammarModelBody(card) });
+	});
 
 	// A Word's wire body differs from its card: it cites dictionary senses.
 	it('turns a Word card’s sense slots into the list of cited senses, numbers before the example', () => {

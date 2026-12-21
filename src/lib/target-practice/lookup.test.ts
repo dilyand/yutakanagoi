@@ -16,6 +16,7 @@ import {
 	wordKibishii
 } from './fixtures';
 import { dictionarySensesFor, wordModelBody } from './fixtures/word-dictionary';
+import { grammarModelBody } from './fixtures/grammar-wire';
 import type { DictSense } from './dictionary';
 import type { Card } from './types';
 
@@ -159,6 +160,7 @@ describe('confirmTarget', () => {
 function asModelResult(card: Card): ModelCardResult {
 	const { ok: _ok, type: _type, target: _target, ...body } = card; // eslint-disable-line @typescript-eslint/no-unused-vars
 	// A Word's model output cites dictionary senses instead of stating them.
+	if (card.type === 'grammar') return { ok: true, card: grammarModelBody(card) };
 	return { ok: true, card: card.type === 'word' ? wordModelBody(card) : body };
 }
 

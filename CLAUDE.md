@@ -215,8 +215,10 @@ learner names a target, confirms what was meant, reads its card, and drills
 a short generated session on it. Target types are `word`, `grammar`,
 `kanji`, `set_phrase` and `contrast`; the picker offers only the types in
 `BUILT_TYPES` (`src/lib/target-practice/input-guidance.ts`). Word is the
-finished type. Grammar is built but unreleased — it is offered only while
-`grammar` is in `BUILT_TYPES` — and the other three have no session yet.
+finished type. Grammar is built but unreleased — it is offered only in dev and
+Vercel Preview builds (`UNRELEASED_TYPES`, switched by
+`__SHOW_UNRELEASED_TYPES__` in `vite.config.ts`), never in Production — and
+the other three have no session yet.
 There is no scoring history: the session is practice, not progress.
 
 - **Lookup**: `/api/target/lookup/candidates` then `/card` (kind `lookup`

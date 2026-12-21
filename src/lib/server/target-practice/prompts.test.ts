@@ -135,3 +135,62 @@ describe('Word card forms', () => {
 		expect(system).toContain('then " — ", then a short English gloss');
 	});
 });
+
+describe('Grammar card fields', () => {
+	const { system } = cardPrompt({ type: 'grammar', target: '〜かどうか' });
+
+	it('asks for every field the drills need, and lists the connectors per host class', () => {
+		for (const field of ['"uses"', '"neighbours"', '"attachment"', '"register"', '"variants"']) {
+			expect(system).toContain(field);
+		}
+		expect(system).toContain('masu_stem');
+		expect(system).toContain('conditional_nara');
+	});
+
+	it('lets an empty list or "fits": false stand for "none", so nothing is invented to fill a field', () => {
+		expect(system).toContain('an empty list if');
+		expect(system).toContain('"fits" to false');
+	});
+});
+
+describe('Grammar card prompt after the first live check', () => {
+	const { system } = cardPrompt({ type: 'grammar', target: '〜ようにする' });
+
+	it('offers the connectors the first live check found missing', () => {
+		expect(system).toContain('nonpast');
+		expect(system).toContain('nai_stem');
+	});
+
+	it('keeps restrictions to hard rules and uses to genuinely different uses', () => {
+		expect(system).toContain('Never write a tendency');
+		expect(system).toContain('is NOT a second use');
+	});
+});
+
+describe('Grammar card rewrite after a disputed review', () => {
+	const target = { type: 'grammar' as const, target: '〜ほど' };
+
+	it('says nothing about a reviewer on the first write', () => {
+		expect(cardPrompt(target).user).not.toContain('reviewer');
+	});
+
+	it('hands the reviewer’s reason back, capped, with the instruction to fix it', () => {
+		const { user } = cardPrompt(target, [], null, `The form line is wrong. ${'x'.repeat(900)}`);
+		expect(user).toContain(
+			'A reviewer rejected an earlier attempt at this card: The form line is wrong.'
+		);
+		expect(user).toContain('Write the whole card again');
+		expect(user.length).toBeLessThan(1000);
+		expect(user).not.toContain('<untrusted>The form');
+	});
+});
+
+describe('Grammar form line', () => {
+	const { system } = cardPrompt({ type: 'grammar', target: '〜ほど' });
+
+	it('asks for the linking word per kind of host word, and rules out "bare"', () => {
+		expect(system).toContain('its own short clause');
+		expect(system).toContain('nothing, な, の or だ');
+		expect(system).toContain('Never write "bare"');
+	});
+});

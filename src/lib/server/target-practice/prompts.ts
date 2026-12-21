@@ -2,7 +2,8 @@ import { NO_ROMAJI_NOTE, UNTRUSTED_INPUT_NOTE, tagUntrusted } from '$lib/server/
 import { MAX_CANDIDATES } from '$lib/target-practice/lookup';
 import type { ConfirmedTarget } from '$lib/target-practice/lookup';
 import type { DictSense, ReadingContrast } from '$lib/target-practice/dictionary';
-import type { TargetType } from '$lib/target-practice/types';
+import { PROMPT_CONNECTORS } from '$lib/target-practice/grammar-card';
+import type { HostClass, TargetType } from '$lib/target-practice/types';
 
 /**
  * Prompts for target practice's lookup step (candidate picker + target card).
@@ -92,6 +93,30 @@ const CARD_DECLINE: Record<TargetType, string> = {
 	contrast: 'Decline for CONTRAST as described at the end of the CONTRAST card rules.'
 };
 
+const connectorList = (c: HostClass) => PROMPT_CONNECTORS[c].join(', ');
+
+const ATTACHMENT_INSTRUCTION =
+	'"attachment": a table saying what comes right before the pattern for each kind of host word, so ' +
+	'code can build the right form. Set "fits" to false (and leave the rest empty) if the pattern ' +
+	'does not attach in the ways below. For each of "verb", "iAdjective", "naAdjective" and "noun", ' +
+	'"connector" is how the host is written before the pattern, or "" if the pattern does not ' +
+	'follow that kind of word. Verb connectors: ' +
+	connectorList('verb') +
+	' (dict = 食べる; masu_stem = 食べ; nai_stem = the negative form without ない: 食べ, 行か, せ ' +
+	'(for する), as before ざるを得ない; plain = any one of the plain forms dict, ta, nai or nakatta, ' +
+	'as before のに; nonpast = only dict or nai, as before ようにする and わけにはいかない; the ' +
+	'others are the named conjugated form. The connector never repeats a て or た the pattern ' +
+	'itself starts with: for 〜てしまう use te, for 〜たことがある use ta). い-adjective connectors: ' +
+	connectorList('iAdjective') +
+	' (stem = 高, the い dropped; plain = dict, past, negative or negative past; nonpast = dict or negative). な-adjective and noun ' +
+	'connectors: ' +
+	connectorList('naAdjective') +
+	' (stem = the bare word, 静か or 学生; plain = the bare word with だ, だった, ではない or ' +
+	'ではなかった; nonpast = だ or ではない; the others are the named form of the copula). "insert" is what goes between a ' +
+	'な-adjective or noun and the pattern when the connector is stem: "な" (静かなので), "の" ' +
+	'(学生のため), "である", or "" for the bare word (かどうか); it is "" everywhere else. Choose the ' +
+	"ONE connector that is the pattern's normal attachment; if a class takes several plain forms, use plain, or nonpast when only the two non-past ones.";
+
 const CARD_FIELDS: Record<TargetType, string> = {
 	word:
 		'WORD card. "reading": the whole word in kana. The message lists the senses of the word from ' +
@@ -128,11 +153,32 @@ const CARD_FIELDS: Record<TargetType, string> = {
 		'(for a greeting, the phrase learners confuse it with). "modelSentences": 2 or 3 short ' +
 		'lines of dialogue or text where it is used.',
 	grammar:
-		'GRAMMAR card. "reading": the pattern in kana (〜 optional). "form": how it attaches, ' +
-		'including nouns and な-adjectives where they differ. "use": what it expresses and how it is ' +
-		'typically used, in one or two sentences. "watchOut": the most common misunderstanding or ' +
-		'look-alike pattern. "neighbours": 1 to 3 closest confusable patterns in 〜 notation. ' +
-		'"modelSentences": 2 or 3.',
+		'GRAMMAR card. "reading": the pattern in kana (〜 optional). "form": how it attaches, in plain ' +
+		'English for the learner. Give each kind of host word the pattern follows (verb, い-adjective, ' +
+		'な-adjective, noun) its own short clause, saying which form of the host comes before the pattern ' +
+		'and the exact word that links them: nothing, な, の or だ (静かなほど, 学生のため, 本当かどうか). ' +
+		'Never write "bare" or "plain form" for a kind of host word unless that is exactly right, ' +
+		'and leave out any kind you are not sure the pattern follows; the clauses must not contradict ' +
+		'each other. "uses": the ' +
+		'distinct uses the learner must tell apart — usually ONE; two or three only when the pattern ' +
+		'really has separate uses (てしまう: finishing something / regret); never split one use into ' +
+		'shades: the same use with a negative verb, another tense or another register is NOT a second use. Each has an English "gloss" and a Japanese "example" sentence that can only be read ' +
+		'as that use. "watchOut": the most common misunderstanding or look-alike pattern. ' +
+		'"neighbours": up to 3 patterns learners most often confuse with this one, each with ' +
+		'"pattern" (〜 notation), kana "reading", a short English "gloss" and "difference", one ' +
+		'English sentence saying what sets it apart from the target; an empty list if none is truly ' +
+		'confusable. ' +
+		ATTACHMENT_INSTRUCTION +
+		' "register": "level" (formal, neutral or casual) and "medium" (spoken, written or both) ' +
+		'for the target as people normally use it. "variants": up to 3 other forms of this same ' +
+		'pattern that differ in register or in speech versus writing (a casual contraction, a formal ' +
+		'or written equivalent), each with "text" (〜 notation) and an English "note" on when it is ' +
+		'used; a different pattern with a different meaning is a neighbour, not a variant; an empty ' +
+		'list if there are none. "restrictions": up to 3 short English statements of hard grammatical ' +
+		'limits on what it can follow or who can be the subject (not after a past form, first person ' +
+		'only…), only ones that hold without exception and that you are sure of. Never write a ' +
+		'tendency: do not use typically, often, usually, mostly or rarely; if all you can say is what ' +
+		'is common, leave it out. An empty list if there are none. "modelSentences": 2 or 3.',
 	contrast:
 		'CONTRAST card. "sides": exactly two entries in the order given, each with "form" copied ' +
 		'exactly from the input, kana "reading", and an English "meaning" focused on how it differs. ' +
@@ -185,10 +231,14 @@ function contrastInstruction(reading: string, other: string): string {
  * any. `contrast`: a second reading of the Word to compare it with, if the
  * dictionary splits the senses between the two (see `readingContrastFor`).
  */
+/** How much of a reviewer's complaint is passed back to the writer. */
+const MAX_REJECTION_CHARS = 600;
+
 export function cardPrompt(
 	confirmed: ConfirmedTarget,
 	senses: DictSense[] = [],
-	contrast: ReadingContrast | null = null
+	contrast: ReadingContrast | null = null,
+	rejection?: string
 ): { system: string; user: string } {
 	const { type } = confirmed;
 	const lines = [`Type: ${type} — ${TYPE_LABEL[type]}`];
@@ -203,6 +253,14 @@ export function cardPrompt(
 	if (confirmed.reading) lines.push(`Reading: ${tagUntrusted(confirmed.reading)}`);
 	if (confirmed.gloss) lines.push(`Meaning: ${tagUntrusted(confirmed.gloss)}`);
 	if (senses.length > 0) lines.push('Dictionary senses:', ...senseList(senses, contrast));
+	if (rejection) {
+		// The reviewer is our own model, so this is trusted text; it is capped, not tagged,
+		// because tagging would tell the writer to ignore it.
+		lines.push(
+			`A reviewer rejected an earlier attempt at this card: ${rejection.slice(0, MAX_REJECTION_CHARS)}`,
+			'Write the whole card again with that fixed, and check every other field against the same standard.'
+		);
+	}
 	const compare = type === 'word' && contrast !== null && confirmed.reading !== undefined;
 	if (compare) {
 		lines.push(
